@@ -17,6 +17,12 @@ export default async function CoursesPage() {
           <p className="mt-3 max-w-2xl text-slate-300">
             Các chương trình đào tạo được cấu trúc từ nguyên lý nền tảng đến thực hành kỹ thuật chuyên sâu.
           </p>
+          <Link
+            href="/cnc-lab"
+            className="mt-6 inline-flex min-h-11 items-center justify-center rounded-lg bg-sky-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-sky-500"
+          >
+            Mở CNC &amp; Mastercam Interactive Lab →
+          </Link>
         </div>
 
         {courses.length === 0 ? (
