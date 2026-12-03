@@ -23,7 +23,7 @@ export default async function HomePage() {
 
   return (
     <main className="min-h-screen text-slate-100">
-      <section className="relative isolate mx-auto max-w-6xl overflow-hidden px-6 py-16 md:py-24">
+      <section className="relative isolate mx-auto max-w-6xl overflow-hidden px-4 py-16 sm:px-6 md:py-24">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 z-0 opacity-[0.06]"
@@ -48,63 +48,63 @@ export default async function HomePage() {
 
         <div className="relative z-10">
           <div className="grid items-center gap-12 lg:grid-cols-12">
-          <div className="lg:col-span-7">
-            <p className="font-mono text-xs uppercase tracking-[0.25em] text-sky-400">
-              Personal Knowledge Platform
-            </p>
-            <h1 className="mt-4 text-4xl font-extrabold tracking-tight text-white sm:text-5xl md:text-6xl">
-              {profile?.full_name || 'NGUYỄN CÔNG THÀNH'}
-            </h1>
-            <p className="mt-4 text-lg font-medium text-slate-200 sm:text-xl">
-              {profile?.headline || 'Kỹ sư Cơ khí • Thiết kế Khuôn mẫu, Lập trình CAD/CAM & Nghiên cứu Vật liệu Composite'}
-            </p>
-
-            {profile?.philosophy_quote && (
-              <blockquote className="mt-6 border-l-2 border-sky-400 pl-4 text-base leading-relaxed text-slate-200">
-                {profile.philosophy_quote}
-              </blockquote>
-            )}
-
-            <p className="mt-6 text-sm leading-relaxed text-slate-400 sm:text-base">
-              {profile?.short_bio ||
-                'Nền tảng quản trị tri thức cá nhân, hệ thống khóa học chuyên sâu, thư viện tài liệu và các dự án ứng dụng thực tế.'}
-            </p>
-
-            <div className="mt-9 flex flex-wrap gap-4">
-              <Link
-                href="/roadmap"
-                className="rounded-lg bg-sky-500 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-sky-500/25 transition hover:bg-sky-400"
-              >
-                Khám phá Lộ trình Học tập
-              </Link>
-              <Link
-                href="/about"
-                className="rounded-lg border border-sky-400/30 bg-[#061A38]/70 px-6 py-3 text-sm font-semibold text-slate-200 transition hover:border-sky-400 hover:text-white"
-              >
-                Hồ sơ Chuyên môn
-              </Link>
-            </div>
-          </div>
-
-          <div className="lg:col-span-5">
-            <PortraitFrame
-              imageUrl={profile?.avatar_url}
-              altText={profile?.full_name || 'Nguyễn Công Thành'}
-              frameStyle="tech-hud"
-            />
-          </div>
-          </div>
-
-        <div className="mt-16 grid grid-cols-2 gap-x-5 gap-y-8 border-t border-sky-400/15 pt-8 sm:mt-20 sm:grid-cols-4 sm:gap-6 sm:pt-10">
-          {milestones.map(({ value, label }) => (
-            <div key={value} className="min-w-0">
-              <p className="text-2xl font-bold tracking-tight text-white sm:text-3xl">{value}</p>
-              <p className="mt-2 font-mono text-[10px] leading-relaxed uppercase tracking-wider text-slate-400 sm:text-[11px]">
-                {label}
+            <div className="lg:col-span-7">
+              <p className="font-mono text-xs uppercase tracking-[0.25em] text-sky-400">
+                Personal Knowledge Platform
               </p>
+              <h1 className="mt-4 text-4xl font-extrabold tracking-tight text-white sm:text-5xl md:text-6xl">
+                {profile?.full_name || 'NGUYỄN CÔNG THÀNH'}
+              </h1>
+              <p className="mt-4 text-lg font-medium text-slate-200 sm:text-xl">
+                {profile?.headline || 'Kỹ sư Cơ khí • Thiết kế Khuôn mẫu, Lập trình CAD/CAM & Nghiên cứu Vật liệu Composite'}
+              </p>
+
+              {profile?.philosophy_quote && (
+                <blockquote className="mt-6 border-l-2 border-sky-400 pl-4 text-base leading-relaxed text-slate-200">
+                  {profile.philosophy_quote}
+                </blockquote>
+              )}
+
+              <p className="mt-6 text-sm leading-relaxed text-slate-400 sm:text-base">
+                {profile?.short_bio ||
+                  'Nền tảng quản trị tri thức cá nhân, hệ thống khóa học chuyên sâu, thư viện tài liệu và các dự án ứng dụng thực tế.'}
+              </p>
+
+              <div className="mt-9 flex flex-col gap-3 sm:flex-row sm:gap-4">
+                <Link
+                  href="/roadmap"
+                  className="w-full rounded-lg bg-sky-500 px-6 py-3 text-center text-sm font-semibold text-white shadow-lg shadow-sky-500/25 transition hover:bg-sky-400 sm:w-auto"
+                >
+                  Khám phá Lộ trình Học tập
+                </Link>
+                <Link
+                  href="/about"
+                  className="w-full rounded-lg border border-sky-400/30 bg-[#061A38]/70 px-6 py-3 text-center text-sm font-semibold text-slate-200 transition hover:border-sky-400 hover:text-white sm:w-auto"
+                >
+                  Hồ sơ Chuyên môn
+                </Link>
+              </div>
             </div>
-          ))}
-        </div>
+
+            <div className="lg:col-span-5">
+              <PortraitFrame
+                imageUrl={profile?.avatar_url}
+                altText={profile?.full_name || 'Nguyễn Công Thành'}
+                frameStyle="tech-hud"
+              />
+            </div>
+          </div>
+
+          <div className="mt-16 grid grid-cols-2 gap-x-5 gap-y-8 border-t border-sky-400/15 pt-8 sm:mt-20 sm:gap-6 sm:pt-10 md:grid-cols-4">
+            {milestones.map(({ value, label }) => (
+              <div key={value} className="min-w-0">
+                <p className="text-xl font-bold tracking-tight text-white sm:text-2xl">{value}</p>
+                <p className="mt-2 font-mono text-[10px] leading-relaxed uppercase tracking-wider text-slate-400 sm:text-[11px]">
+                  {label}
+                </p>
+              </div>
+            ))}
+          </div>
         </div>
       </section>
     </main>
