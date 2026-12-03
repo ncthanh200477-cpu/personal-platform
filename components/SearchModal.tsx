@@ -57,7 +57,7 @@ export default function SearchModal({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-2xl overflow-hidden rounded-xl border border-slate-700 bg-[#112240] shadow-2xl"
+        className="w-full max-w-2xl overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-[#112240]"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center border-b border-slate-800 px-4 py-3">
@@ -67,7 +67,7 @@ export default function SearchModal({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Tìm kiếm khóa học, dự án, tài liệu kỹ thuật..."
-            className="w-full bg-transparent text-white placeholder-slate-400 focus:outline-none"
+            className="w-full bg-transparent text-slate-900 placeholder-slate-400 focus:outline-none dark:text-white"
           />
           <button
             onClick={onClose}
@@ -95,12 +95,12 @@ export default function SearchModal({
                   <Link
                     href={item.href}
                     onClick={onClose}
-                    className="block rounded-lg border border-transparent bg-[#0A192F]/70 p-3.5 transition hover:border-amber-400/50"
+                    className="block rounded-lg border border-transparent bg-slate-50 p-3.5 transition hover:border-amber-400/50 dark:bg-[#0A192F]/70"
                   >
                     <span className="font-mono text-[11px] uppercase tracking-wider text-amber-400">
                       {item.type}
                     </span>
-                    <p className="mt-1 font-semibold text-white">{item.title}</p>
+                    <p className="mt-1 font-semibold text-slate-900 dark:text-white">{item.title}</p>
                     {item.subtitle && (
                       <p className="mt-1 line-clamp-1 text-xs text-slate-400">{item.subtitle}</p>
                     )}

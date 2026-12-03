@@ -1,51 +1,99 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 @layer base {
+  html {
+    color-scheme: light;
+  }
+
+  html.dark {
+    color-scheme: dark;
+  }
+
   body {
-    background-color: #020813 !important;
+    background-color: #f8fafc;
     background-image:
-      /* Quầng sáng xanh navy sâu ở trung tâm giống hậu cảnh ảnh */
+      radial-gradient(circle at 50% 25%, rgba(226, 232, 240, 0.7) 0%, rgba(248, 250, 252, 0.9) 48%, #f8fafc 100%),
+      repeating-linear-gradient(
+        135deg,
+        transparent 0px,
+        transparent 160px,
+        rgba(14, 74, 148, 0.04) 160px,
+        rgba(14, 74, 148, 0.01) 260px
+      );
+    background-attachment: fixed;
+    color: #0f172a;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  html.dark body {
+    background-color: #020813;
+    background-image:
       radial-gradient(circle at 50% 25%, rgba(10, 48, 98, 0.65) 0%, rgba(4, 18, 40, 0.85) 48%, #020813 100%),
-      /* Các dải chéo kỹ thuật góc 135 độ ánh xanh cobalt */
       repeating-linear-gradient(
         135deg,
         transparent 0px,
         transparent 160px,
         rgba(14, 74, 148, 0.14) 160px,
         rgba(14, 74, 148, 0.03) 260px
-      ) !important;
-    background-attachment: fixed !important;
-    color: #f8fafc !important;
-    -webkit-font-smoothing: antialiased;
+      );
+    color: #f8fafc;
   }
 }
 
-/* Thanh điều hướng trên cùng */
-.bg-\[\#0A192F\],
-.bg-\[\#0A192F\]\/90,
-.bg-\[\#0A192F\]\/70 {
-  background-color: rgba(2, 10, 24, 0.88) !important;
+main,
+header,
+footer {
+  transition:
+    background-color 200ms ease,
+    color 200ms ease,
+    border-color 200ms ease;
 }
 
-/* Thẻ nội dung kính mờ xanh navy đậm */
-.bg-\[\#112240\],
-.bg-\[\#112240\]\/70 {
-  background-color: rgba(6, 26, 56, 0.72) !important;
-  backdrop-filter: blur(12px);
+html:not(.dark) [class*="bg-[#0A192F]"] {
+  background-color: #f8fafc !important;
 }
 
-/* Viền mảnh phát sáng nhẹ ánh xanh cyan */
-.border-slate-800,
-.border-slate-800\/80,
-.border-slate-700 {
-  border-color: rgba(0, 210, 255, 0.18) !important;
+html:not(.dark) [class*="bg-[#112240]"],
+html:not(.dark) [class*="bg-[#061A38]"] {
+  background-color: #ffffff !important;
 }
 
-/* Chữ nhấn & nút bấm đồng bộ thanh ánh sáng xanh cyan trong ảnh */
+html:not(.dark) [class*="bg-[#020813]"],
+html:not(.dark) [class*="bg-[#041326]"] {
+  background-color: #f1f5f9 !important;
+}
+
+html:not(.dark) main [class~="text-white"]:not(a):not(button) {
+  color: #0f172a !important;
+}
+
+html:not(.dark) [class~="text-slate-100"] {
+  color: #1e293b !important;
+}
+
+html:not(.dark) [class~="text-slate-200"] {
+  color: #334155 !important;
+}
+
+html:not(.dark) [class~="text-slate-300"] {
+  color: #475569 !important;
+}
+
+html:not(.dark) [class~="text-slate-400"] {
+  color: #64748b !important;
+}
+
+html:not(.dark) [class*="border-slate-800"],
+html:not(.dark) [class*="border-slate-700"] {
+  border-color: #e2e8f0 !important;
+}
+
 .text-amber-400,
 .text-amber-500,
 .text-orange-400 {
-  color: #38bdf8 !important;
+  color: #0284c7 !important;
 }
 
 .bg-amber-400,

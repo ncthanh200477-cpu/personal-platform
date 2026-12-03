@@ -110,14 +110,14 @@ export default function PortraitFrame({
         </div>
       </div>
 
-      <div className="pointer-events-none relative z-30 mt-3 flex flex-wrap gap-2 md:absolute md:inset-0 md:mt-0 md:block">
-        <div className="w-fit max-w-full rounded-lg border border-sky-200/20 bg-slate-950/65 px-3 py-2 text-[10px] leading-snug text-slate-100 shadow-lg shadow-sky-950/30 backdrop-blur-md md:absolute md:left-2 md:top-5 md:max-w-[78%]">
+      <div className="pointer-events-none relative z-30 mt-3 flex flex-wrap justify-center gap-2 md:absolute md:inset-0 md:mt-0 md:block">
+        <div className="w-fit max-w-full rounded-lg border border-slate-300 bg-white/90 px-3 py-2 text-[10px] leading-snug text-slate-800 shadow-lg shadow-sky-950/10 backdrop-blur-md dark:border-sky-200/20 dark:bg-slate-950/65 dark:text-slate-100 dark:shadow-sky-950/30 md:absolute md:left-2 md:top-5 md:max-w-[78%]">
           CAD/CAM: Inventor &amp; Mastercam
         </div>
-        <div className="w-fit max-w-full rounded-lg border border-sky-200/20 bg-slate-950/65 px-3 py-2 text-[10px] leading-snug text-slate-100 shadow-lg shadow-sky-950/30 backdrop-blur-md md:absolute md:right-2 md:top-[72px] md:max-w-[78%]">
+        <div className="w-fit max-w-full rounded-lg border border-slate-300 bg-white/90 px-3 py-2 text-[10px] leading-snug text-slate-800 shadow-lg shadow-sky-950/10 backdrop-blur-md dark:border-sky-200/20 dark:bg-slate-950/65 dark:text-slate-100 dark:shadow-sky-950/30 md:absolute md:right-2 md:top-[72px] md:max-w-[78%]">
           3D Scan &amp; Reverse Engineering
         </div>
-        <div className="w-fit max-w-full rounded-lg border border-sky-200/20 bg-slate-950/65 px-3 py-2 text-[10px] leading-snug text-slate-100 shadow-lg shadow-sky-950/30 backdrop-blur-md md:absolute md:bottom-[52px] md:right-2 md:max-w-[78%]">
+        <div className="w-fit max-w-full rounded-lg border border-slate-300 bg-white/90 px-3 py-2 text-[10px] leading-snug text-slate-800 shadow-lg shadow-sky-950/10 backdrop-blur-md dark:border-sky-200/20 dark:bg-slate-950/65 dark:text-slate-100 dark:shadow-sky-950/30 md:absolute md:bottom-[52px] md:right-2 md:max-w-[78%]">
           Injection Molding &amp; Composite R&amp;D
         </div>
       </div>
