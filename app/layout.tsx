@@ -1,8 +1,30 @@
 import type { Metadata } from 'next';
+import { Be_Vietnam_Pro, JetBrains_Mono, Space_Grotesk } from 'next/font/google';
 import Link from 'next/link';
 import { createClient } from '@supabase/supabase-js';
 import './globals.css';
 import Navbar from '@/components/Navbar';
+
+const headingFont = Space_Grotesk({
+  subsets: ['vietnamese'],
+  weight: ['600', '700'],
+  variable: '--font-heading',
+  display: 'swap',
+});
+
+const bodyFont = Be_Vietnam_Pro({
+  subsets: ['vietnamese'],
+  weight: ['400', '500', '600'],
+  variable: '--font-sans',
+  display: 'swap',
+});
+
+const monoFont = JetBrains_Mono({
+  subsets: ['vietnamese'],
+  weight: ['400', '500'],
+  variable: '--font-mono',
+  display: 'swap',
+});
 
 export const metadata: Metadata = {
   title: 'Nguyễn Công Thành | Kỹ sư Cơ khí & Portfolio Kỹ thuật',
@@ -28,7 +50,11 @@ export default async function RootLayout({
   const brandName = profile?.full_name || 'NGUYỄN CÔNG THÀNH';
 
   return (
-    <html lang="vi" className="dark" suppressHydrationWarning>
+    <html
+      lang="vi"
+      className={`dark ${headingFont.variable} ${bodyFont.variable} ${monoFont.variable}`}
+      suppressHydrationWarning
+    >
       <body className="flex min-h-screen flex-col antialiased">
         <Navbar brandName={brandName} />
         <div className="flex-1">{children}</div>

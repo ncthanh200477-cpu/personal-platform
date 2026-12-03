@@ -47,25 +47,25 @@ export default async function HomePage() {
         </svg>
 
         <div className="relative z-10">
-          <div className="grid items-center gap-12 lg:grid-cols-12">
-            <div className="lg:col-span-7">
+          <div className="grid items-center gap-8 lg:grid-cols-12">
+            <div className="min-w-0 lg:col-span-7">
               <p className="font-mono text-xs uppercase tracking-[0.25em] text-sky-400">
                 Personal Knowledge Platform
               </p>
-              <h1 className="mt-4 text-4xl font-extrabold tracking-tight text-white sm:text-5xl md:text-6xl">
+              <h1 className="mt-4 text-3xl font-bold leading-[1.2] tracking-tight text-white sm:text-4xl xl:text-[46px] xl:whitespace-nowrap">
                 {profile?.full_name || 'NGUYỄN CÔNG THÀNH'}
               </h1>
-              <p className="mt-4 text-lg font-medium text-slate-200 sm:text-xl">
+              <p className="mt-4 text-lg font-medium text-sky-600 sm:text-xl dark:text-sky-400">
                 {profile?.headline || 'Kỹ sư Cơ khí • Thiết kế Khuôn mẫu, Lập trình CAD/CAM & Nghiên cứu Vật liệu Composite'}
               </p>
 
               {profile?.philosophy_quote && (
-                <blockquote className="mt-6 border-l-2 border-sky-400 pl-4 text-base leading-relaxed text-slate-200">
+                <blockquote className="mt-6 max-w-2xl border-l-2 border-sky-400 pl-4 text-base leading-relaxed text-slate-200">
                   {profile.philosophy_quote}
                 </blockquote>
               )}
 
-              <p className="mt-6 text-sm leading-relaxed text-slate-400 sm:text-base">
+              <p className="mt-6 max-w-2xl line-clamp-3 text-sm leading-relaxed text-slate-400 sm:text-base">
                 {profile?.short_bio ||
                   'Nền tảng quản trị tri thức cá nhân, hệ thống khóa học chuyên sâu, thư viện tài liệu và các dự án ứng dụng thực tế.'}
               </p>
@@ -86,7 +86,7 @@ export default async function HomePage() {
               </div>
             </div>
 
-            <div className="lg:col-span-5">
+            <div className="min-w-0 lg:col-span-5">
               <PortraitFrame
                 imageUrl={profile?.avatar_url}
                 altText={profile?.full_name || 'Nguyễn Công Thành'}
