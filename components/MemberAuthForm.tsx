@@ -1,0 +1,176 @@
+'use client';
+
+import { useState, type FormEvent } from 'react';
+import { useRouter } from 'next/navigation';
+import { createClient } from '@/utils/supabase/client';
+
+interface MemberAuthFormProps {
+  nextPath?: string;
+  onAuthenticated?: () => void;
+}
+
+function getSafeNextPath(value: string | null | undefined) {
+  if (!value || !value.startsWith('/') || value.startsWith('//') || value.includes('\\')) {
+    return '/courses';
+  }
+  return value;
+}
+
+export default function MemberAuthForm({
+  nextPath,
+  onAuthenticated,
+}: MemberAuthFormProps) {
+  const router = useRouter();
+  const [mode, setMode] = useState<'sign-in' | 'sign-up'>('sign-in');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+  const [loading, setLoading] = useState(false);
+
+  const completeAuthentication = () => {
+    if (onAuthenticated) {
+      onAuthenticated();
+      return;
+    }
+
+    const requestedPath =
+      nextPath ?? new URLSearchParams(window.location.search).get('next');
+    router.replace(getSafeNextPath(requestedPath));
+    router.refresh();
+  };
+
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setError('');
+    setMessage('');
+    setLoading(true);
+
+    try {
+      const supabase = createClient();
+      const result =
+        mode === 'sign-in'
+          ? await supabase.auth.signInWithPassword({ email: email.trim(), password })
+          : await supabase.auth.signUp({ email: email.trim(), password });
+
+      if (result.error) {
+        setError(result.error.message);
+        return;
+      }
+
+      if (mode === 'sign-up' && !result.data.session) {
+        setMessage('Tài khoản đã được tạo. Hãy kiểm tra email để xác nhận trước khi đăng nhập.');
+        return;
+      }
+
+      if (!result.data.user) {
+        setError('Supabase không trả về thông tin tài khoản sau khi xác thực.');
+        return;
+      }
+
+      completeAuthentication();
+    } catch (authError) {
+      setError(
+        authError instanceof Error
+          ? `Không thể xác thực: ${authError.message}`
+          : 'Không thể xác thực. Vui lòng thử lại.'
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div>
+      <div className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-900">
+        <button
+          type="button"
+          onClick={() => {
+            setMode('sign-in');
+            setError('');
+            setMessage('');
+          }}
+          aria-pressed={mode === 'sign-in'}
+          className={`min-h-10 rounded-lg px-3 text-sm font-semibold transition ${
+            mode === 'sign-in'
+              ? 'bg-white text-sky-800 shadow-sm dark:bg-slate-800 dark:text-sky-300'
+              : 'text-slate-600 dark:text-slate-400'
+          }`}
+        >
+          Đăng nhập
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setMode('sign-up');
+            setError('');
+            setMessage('');
+          }}
+          aria-pressed={mode === 'sign-up'}
+          className={`min-h-10 rounded-lg px-3 text-sm font-semibold transition ${
+            mode === 'sign-up'
+              ? 'bg-white text-sky-800 shadow-sm dark:bg-slate-800 dark:text-sky-300'
+              : 'text-slate-600 dark:text-slate-400'
+          }`}
+        >
+          Tạo tài khoản
+        </button>
+      </div>
+
+      <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+        <div>
+          <label htmlFor="member-email" className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-200">
+            Email
+          </label>
+          <input
+            id="member-email"
+            type="email"
+            autoComplete="email"
+            required
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            className="min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+          />
+        </div>
+        <div>
+          <label htmlFor="member-password" className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-200">
+            Mật khẩu
+          </label>
+          <input
+            id="member-password"
+            type="password"
+            autoComplete={mode === 'sign-in' ? 'current-password' : 'new-password'}
+            minLength={6}
+            required
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            className="min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+          />
+        </div>
+
+        {error && (
+          <p role="alert" className="rounded-lg border border-rose-300 bg-rose-50 px-3 py-2 text-sm text-rose-800 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-200">
+            {error}
+          </p>
+        )}
+        {message && (
+          <p role="status" className="rounded-lg border border-sky-300 bg-sky-50 px-3 py-2 text-sm text-sky-900 dark:border-sky-900 dark:bg-sky-950/40 dark:text-sky-200">
+            {message}
+          </p>
+        )}
+
+        <button
+          type="submit"
+          disabled={loading}
+          className="inline-flex min-h-11 w-full items-center justify-center rounded-lg bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-sky-500 disabled:cursor-wait disabled:opacity-60"
+        >
+          {loading
+            ? 'Đang xử lý...'
+            : mode === 'sign-in'
+              ? 'Đăng nhập và lưu tiến độ'
+              : 'Đăng ký miễn phí'}
+        </button>
+      </form>
+    </div>
+  );
+}

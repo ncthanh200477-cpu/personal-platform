@@ -25,6 +25,8 @@ export interface EnglishTopic {
   title: string;
   description: string;
   videoId: string;
+  materialUrl: string;
+  materialLabel: string;
   scenarios: EnglishScenario[];
 }
 
@@ -53,6 +55,8 @@ export const englishTopics: EnglishTopic[] = [
     description:
       'Thực hành những mẫu câu thiết yếu trong hành trình từ nhập cảnh, lên máy bay đến khách sạn, nhà hàng và mua sắm.',
     videoId: 'XeHFrxbHMm0',
+    materialUrl: '',
+    materialLabel: 'Tải bộ tài liệu thực hành giao tiếp (.pdf)',
     scenarios: [
       {
         id: 'immigration',

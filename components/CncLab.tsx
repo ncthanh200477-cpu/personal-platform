@@ -3,6 +3,9 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { bugScenarios, cncLessons, cncQuizQuestions } from '@/data/cnc-lab';
+import MemberAccount from '@/components/MemberAccount';
+import LabMemberProgress, { useLabProgress } from '@/components/LabMemberProgress';
+import MemberDownloadButton from '@/components/MemberDownloadButton';
 
 const cardClass =
   'rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-[#0A192F] sm:p-6';
@@ -18,6 +21,8 @@ export default function CncLab() {
   const [quizQuestionIndex, setQuizQuestionIndex] = useState(0);
   const [selectedOption, setSelectedOption] = useState<number | null>(null);
   const [quizScore, setQuizScore] = useState(0);
+  const progress = useLabProgress('cnc', 'cnc-practice');
+  const totalExercises = bugScenarios.length + cncQuizQuestions.length;
 
   const scenario = bugScenarios[scenarioIndex];
   const question = cncQuizQuestions[quizQuestionIndex];
@@ -30,6 +35,10 @@ export default function CncLab() {
     setBugAnsweredCount((count) => count + 1);
     if (lineNumber === scenario.bugLine) {
       setBugScore((score) => score + 1);
+      void progress.saveCompleted(
+        `bug:${scenario.id}`,
+        (bugScore + quizScore + 1) * 100
+      );
     }
   };
 
@@ -50,6 +59,10 @@ export default function CncLab() {
     setSelectedOption(optionIndex);
     if (optionIndex === question.correctIndex) {
       setQuizScore((score) => score + 1);
+      void progress.saveCompleted(
+        `quiz:${question.id}`,
+        (bugScore + quizScore + 1) * 100
+      );
     }
   };
 
@@ -77,12 +90,15 @@ export default function CncLab() {
           }}
         />
         <div className="relative">
-          <Link
-            href="/courses"
-            className="font-mono text-xs text-sky-700 transition hover:text-sky-900 dark:text-sky-300 dark:hover:text-white"
-          >
-            ← Khóa học &amp; Lộ trình
-          </Link>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <Link
+              href="/courses"
+              className="font-mono text-xs text-sky-700 transition hover:text-sky-900 dark:text-sky-300 dark:hover:text-white"
+            >
+              ← Khóa học &amp; Lộ trình
+            </Link>
+            <MemberAccount nextPath="/cnc-lab" />
+          </div>
           <p className="mt-8 font-mono text-xs uppercase tracking-[0.2em] text-sky-700 dark:text-sky-300">
             CNC · MASTERCAM · OPEN LEARNING
           </p>
@@ -106,6 +122,13 @@ export default function CncLab() {
           </div>
         </div>
       </header>
+
+      <LabMemberProgress
+        progress={progress}
+        nextPath="/cnc-lab"
+        completedCount={progress.completedIds.length}
+        totalCount={totalExercises}
+      />
 
       <section id="archive" className="mt-12 scroll-mt-24">
         <div className="mb-6">
@@ -168,15 +191,11 @@ export default function CncLab() {
                     Video đang cập nhật
                   </button>
                 )}
-                {lesson.materialUrl ? (
-                  <a href={lesson.materialUrl} download className={secondaryButtonClass}>
-                    Tải {lesson.materialLabel}
-                  </a>
-                ) : (
-                  <button type="button" disabled className={secondaryButtonClass}>
-                    {lesson.materialLabel} · sắp có
-                  </button>
-                )}
+                <MemberDownloadButton
+                  href={lesson.materialUrl}
+                  label={`Tải ${lesson.materialLabel}`}
+                  className={secondaryButtonClass}
+                />
               </div>
             </article>
           ))}

@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 import { createClient } from '@/utils/supabase/server';
 import AdminDashboard from '@/components/AdminDashboard';
+import { isOfficialAdmin } from '@/lib/auth';
 
 export const revalidate = 0;
 
@@ -11,9 +12,8 @@ export default async function AdminPage() {
     data: { user },
   } = await supabase.auth.getUser();
 
-  if (!user) {
-    redirect('/login');
-  }
+  if (!user) redirect('/login?next=%2Fadmin');
+  if (!isOfficialAdmin(user.email)) redirect('/courses?access=admin-only');
 
   const [profileRes, domainsRes, coursesRes, libraryRes, insightsRes, projectsRes, messagesRes] =
     await Promise.all([

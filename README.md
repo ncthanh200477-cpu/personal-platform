@@ -1,5 +1,12 @@
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
+## Member authentication and lab progress
+
+- Configure `ADMIN_EMAIL` as a server-only environment variable in `.env.local` and in the deployment environment. It must contain the single email allowed to access `/admin`; if unset, `/admin` denies access to every account.
+- Apply [`supabase/migrations/20261204170000_lab_progress.sql`](./supabase/migrations/20261204170000_lab_progress.sql) to the Supabase project. It creates/upgrades `lab_progress`, enables row-level security, and restricts progress rows to their owner.
+- Configure real practice file URLs in `data/cnc-lab.ts` and `data/english-lab.ts`. Download controls remain unavailable while their URLs are empty.
+- Email/password sign-up and sign-in use Supabase Auth. Configure the project's email confirmation settings in Supabase Auth as desired.
+
 ## Getting Started
 
 First, run the development server:

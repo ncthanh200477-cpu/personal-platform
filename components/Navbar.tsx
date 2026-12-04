@@ -2,7 +2,9 @@
 
 import Link from 'next/link';
 import { useEffect, useState, useSyncExternalStore } from 'react';
+import { usePathname } from 'next/navigation';
 import SearchModal from './SearchModal';
+import MemberAccount from '@/components/MemberAccount';
 
 interface NavbarProps {
   brandName: string;
@@ -48,6 +50,7 @@ export default function Navbar({ brandName }: NavbarProps) {
   const [searchOpen, setSearchOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [coursesDropdownOpen, setCoursesDropdownOpen] = useState(false);
+  const pathname = usePathname();
   const theme = useSyncExternalStore(
     subscribeToTheme,
     getThemeSnapshot,
@@ -133,6 +136,7 @@ export default function Navbar({ brandName }: NavbarProps) {
           </nav>
 
           <div className="flex shrink-0 items-center gap-2">
+            <MemberAccount nextPath={pathname} compact />
             <button
               type="button"
               onClick={() => setSearchOpen(true)}

@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { createClient } from '@supabase/supabase-js';
 import './globals.css';
 import Navbar from '@/components/Navbar';
+import { MemberAuthProvider } from '@/components/MemberAuthProvider';
 
 const headingFont = Space_Grotesk({
   subsets: ['vietnamese'],
@@ -56,29 +57,31 @@ export default async function RootLayout({
       suppressHydrationWarning
     >
       <body className="flex min-h-screen flex-col antialiased">
-        <Navbar brandName={brandName} />
-        <div className="flex-1">{children}</div>
-        <footer className="border-t border-slate-200 bg-white/90 py-8 text-xs text-slate-500 transition-colors dark:border-sky-400/15 dark:bg-[#020813]/90 dark:text-slate-400">
-          <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-4 sm:flex-row sm:px-6">
-            <p className="font-mono">
-              © {new Date().getFullYear()} {brandName} • Mechanical Engineering Portfolio
-            </p>
-            <div className="flex items-center gap-6">
-              <Link href="/about" className="transition hover:text-sky-700 dark:hover:text-sky-400">
-                Hồ sơ
-              </Link>
-              <Link href="/courses" className="transition hover:text-sky-700 dark:hover:text-sky-400">
-                Khóa học
-              </Link>
-              <Link href="/projects" className="transition hover:text-sky-700 dark:hover:text-sky-400">
-                Dự án &amp; 3D
-              </Link>
-              <Link href="/contact" className="transition hover:text-sky-700 dark:hover:text-sky-400">
-                Liên hệ
-              </Link>
+        <MemberAuthProvider>
+          <Navbar brandName={brandName} />
+          <div className="flex-1">{children}</div>
+          <footer className="border-t border-slate-200 bg-white/90 py-8 text-xs text-slate-500 transition-colors dark:border-sky-400/15 dark:bg-[#020813]/90 dark:text-slate-400">
+            <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-4 sm:flex-row sm:px-6">
+              <p className="font-mono">
+                © {new Date().getFullYear()} {brandName} • Mechanical Engineering Portfolio
+              </p>
+              <div className="flex items-center gap-6">
+                <Link href="/about" className="transition hover:text-sky-700 dark:hover:text-sky-400">
+                  Hồ sơ
+                </Link>
+                <Link href="/courses" className="transition hover:text-sky-700 dark:hover:text-sky-400">
+                  Khóa học
+                </Link>
+                <Link href="/projects" className="transition hover:text-sky-700 dark:hover:text-sky-400">
+                  Dự án &amp; 3D
+                </Link>
+                <Link href="/contact" className="transition hover:text-sky-700 dark:hover:text-sky-400">
+                  Liên hệ
+                </Link>
+              </div>
             </div>
-          </div>
-        </footer>
+          </footer>
+        </MemberAuthProvider>
       </body>
     </html>
   );

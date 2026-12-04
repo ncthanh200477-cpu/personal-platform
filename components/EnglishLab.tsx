@@ -11,6 +11,9 @@ import {
   SceneIllustration,
   type MascotMood,
 } from '@/components/EnglishLabIllustrations';
+import MemberAccount from '@/components/MemberAccount';
+import LabMemberProgress, { useLabProgress } from '@/components/LabMemberProgress';
+import MemberDownloadButton from '@/components/MemberDownloadButton';
 
 type LabMode = 'notebook' | 'shadowing' | 'dictation' | 'games';
 
@@ -104,6 +107,7 @@ export default function EnglishLab() {
   const [dictationIndex, setDictationIndex] = useState(0);
   const [dictationInput, setDictationInput] = useState('');
   const [dictationResult, setDictationResult] = useState<'correct' | 'incorrect' | null>(null);
+  const [dictationScore, setDictationScore] = useState(0);
   const [showHint, setShowHint] = useState(false);
   const [scenarioQuizIndex, setScenarioQuizIndex] = useState(0);
   const [scenarioChoice, setScenarioChoice] = useState<number | null>(null);
@@ -118,12 +122,16 @@ export default function EnglishLab() {
   const audioUrlRef = useRef('');
 
   const topic: EnglishTopic = englishTopics[topicIndex] ?? englishTopics[0];
+  const progress = useLabProgress('english', topic.id);
   const scenario = topic.scenarios[scenarioIndex] ?? topic.scenarios[0];
   const currentDialogue = scenario.dialogues[dialogueIndex] ?? scenario.dialogues[0];
   const allDialogues = useMemo(
     () => topic.scenarios.flatMap((item) => item.dialogues),
     [topic]
   );
+  const completedScenarioCount = topic.scenarios.filter((item) =>
+    item.dialogues.every((itemDialogue) => progress.completedIds.includes(itemDialogue.id))
+  ).length;
   const dictationDialogue = allDialogues[dictationIndex] ?? allDialogues[0];
   const dictation = useMemo(
     () => getDictation(dictationDialogue),
@@ -259,9 +267,17 @@ export default function EnglishLab() {
   };
 
   const checkDictation = () => {
-    setDictationResult(
-      normalizeAnswer(dictationInput) === normalizeAnswer(dictation.target) ? 'correct' : 'incorrect'
-    );
+    if (dictationResult !== null) return;
+
+    const correct = normalizeAnswer(dictationInput) === normalizeAnswer(dictation.target);
+    setDictationResult(correct ? 'correct' : 'incorrect');
+    if (correct) {
+      setDictationScore((score) => score + 1);
+      void progress.saveCompleted(
+        dictationDialogue.id,
+        (scenarioScore + scrambleScore) * 100 + (dictationScore + 1) * 50
+      );
+    }
   };
 
   const nextDictation = () => {
@@ -280,7 +296,13 @@ export default function EnglishLab() {
         ? 'Chính xác! Câu trả lời này phù hợp với tình huống.'
         : `Chưa phù hợp. Câu trả lời tự nhiên nhất là: ${quizDialogue.answer}`
     );
-    if (correct) setScenarioScore((score) => score + 1);
+    if (correct) {
+      setScenarioScore((score) => score + 1);
+      void progress.saveCompleted(
+        quizDialogue.id,
+        (scenarioScore + 1 + scrambleScore) * 100 + dictationScore * 50
+      );
+    }
   };
 
   const nextScenarioQuestion = () => {
@@ -291,9 +313,15 @@ export default function EnglishLab() {
   };
 
   const checkScramble = () => {
+    if (scrambleFeedback.startsWith('Chính xác')) return;
+
     if (normalizeAnswer(selectedScrambleText) === normalizeAnswer(scrambleDialogue.answer)) {
       setScrambleScore((score) => score + 1);
       setScrambleFeedback('Chính xác! Bạn đã ghép đúng câu.');
+      void progress.saveCompleted(
+        scrambleDialogue.id,
+        (scenarioScore + scrambleScore + 1) * 100 + dictationScore * 50
+      );
     } else {
       setScrambleFeedback('Chưa đúng thứ tự. Hãy thử sắp xếp lại các từ.');
     }
@@ -372,36 +400,56 @@ export default function EnglishLab() {
         </div>
       </header>
 
-      <section className="mt-8" aria-label="Chọn chủ đề">
-        <label
-          htmlFor="english-topic"
-          className="mb-2 block text-sm font-semibold text-slate-700 dark:text-slate-200"
-        >
-          Chủ đề học
-        </label>
-        <select
-          id="english-topic"
-          value={topicIndex}
-          onChange={(event) => {
-            setTopicIndex(Number(event.target.value));
-            setScenarioIndex(0);
-            setDialogueIndex(0);
-            setVideoStart(null);
-            setDictationIndex(0);
-            setScenarioQuizIndex(0);
-            setScrambleIndex(0);
-            setScenarioChoice(null);
-            setScenarioFeedback('');
-            setQuizSeconds(10);
-          }}
-          className="min-h-11 w-full max-w-xl rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 outline-none transition focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 dark:border-slate-700 dark:bg-[#0A192F] dark:text-slate-100"
-        >
-          {englishTopics.map((item, index) => (
-            <option key={item.id} value={index}>
-              {item.title}
-            </option>
-          ))}
-        </select>
+      <div className="mt-4 flex justify-end">
+        <MemberAccount nextPath="/english-lab" />
+      </div>
+      <LabMemberProgress
+        progress={progress}
+        nextPath="/english-lab"
+        completedCount={completedScenarioCount}
+        totalCount={topic.scenarios.length}
+      />
+
+      <section className="mt-8 flex flex-wrap items-end justify-between gap-4" aria-label="Chọn chủ đề">
+        <div className="min-w-0 flex-1">
+          <label
+            htmlFor="english-topic"
+            className="mb-2 block text-sm font-semibold text-slate-700 dark:text-slate-200"
+          >
+            Chủ đề học
+          </label>
+          <select
+            id="english-topic"
+            value={topicIndex}
+            onChange={(event) => {
+              setTopicIndex(Number(event.target.value));
+              setScenarioIndex(0);
+              setDialogueIndex(0);
+              setVideoStart(null);
+              setDictationIndex(0);
+              setScenarioQuizIndex(0);
+              setScrambleIndex(0);
+              setScenarioChoice(null);
+              setScenarioFeedback('');
+              setQuizSeconds(10);
+              setScenarioScore(0);
+              setDictationScore(0);
+              setScrambleScore(0);
+            }}
+            className="min-h-11 w-full max-w-xl rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 outline-none transition focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 dark:border-slate-700 dark:bg-[#0A192F] dark:text-slate-100"
+          >
+            {englishTopics.map((item, index) => (
+              <option key={item.id} value={index}>
+                {item.title}
+              </option>
+            ))}
+          </select>
+        </div>
+        <MemberDownloadButton
+          href={topic.materialUrl}
+          label={topic.materialLabel}
+          className={secondaryButtonClass}
+        />
       </section>
 
       <nav
