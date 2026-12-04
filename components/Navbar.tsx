@@ -16,6 +16,7 @@ const THEME_CHANGE_EVENT = 'personal-platform-theme-change';
 const NAV_ITEMS = [
   { label: 'Dự án & R&D', href: '/projects' },
   { label: 'Khóa học & Lộ trình', href: '/courses' },
+  { label: 'English Lab', href: '/english-lab' },
   { label: 'Tài nguyên Kỹ thuật', href: '/library' },
   { label: 'Hồ sơ & Kinh nghiệm', href: '/about' },
   { label: 'Liên hệ', href: '/contact' },
