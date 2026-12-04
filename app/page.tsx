@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { createClient } from '@supabase/supabase-js';
 import PortraitFrame from '@/components/PortraitFrame';
+import PracticeRoomCards from '@/components/PracticeRoomCards';
 
 export const dynamic = 'force-dynamic';
 
@@ -107,6 +108,9 @@ export default async function HomePage() {
           </div>
         </div>
       </section>
+      <div className="mx-auto max-w-6xl px-4 pb-14 sm:px-6 sm:pb-20">
+        <PracticeRoomCards />
+      </div>
     </main>
   );
 }

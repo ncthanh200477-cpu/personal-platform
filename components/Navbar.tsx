@@ -16,10 +16,14 @@ const THEME_CHANGE_EVENT = 'personal-platform-theme-change';
 const NAV_ITEMS = [
   { label: 'Dự án & R&D', href: '/projects' },
   { label: 'Khóa học & Lộ trình', href: '/courses' },
-  { label: 'English Lab', href: '/english-lab' },
   { label: 'Tài nguyên Kỹ thuật', href: '/library' },
   { label: 'Hồ sơ & Kinh nghiệm', href: '/about' },
   { label: 'Liên hệ', href: '/contact' },
+];
+
+const PRACTICE_LINKS = [
+  { label: 'CNC & Mastercam Interactive Lab', href: '/cnc-lab' },
+  { label: 'English Communication Lab', href: '/english-lab' },
 ];
 
 function subscribeToTheme(onStoreChange: () => void) {
@@ -43,6 +47,7 @@ function getServerThemeSnapshot(): Theme {
 export default function Navbar({ brandName }: NavbarProps) {
   const [searchOpen, setSearchOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [coursesDropdownOpen, setCoursesDropdownOpen] = useState(false);
   const theme = useSyncExternalStore(
     subscribeToTheme,
     getThemeSnapshot,
@@ -62,6 +67,7 @@ export default function Navbar({ brandName }: NavbarProps) {
       if (event.key === 'Escape') {
         setSearchOpen(false);
         setMobileMenuOpen(false);
+        setCoursesDropdownOpen(false);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -88,15 +94,42 @@ export default function Navbar({ brandName }: NavbarProps) {
           </Link>
 
           <nav aria-label="Điều hướng chính" className="hidden items-center gap-3 lg:flex xl:gap-5">
-            {NAV_ITEMS.map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                className="whitespace-nowrap text-xs text-slate-600 transition hover:text-sky-700 dark:text-slate-300 dark:hover:text-sky-400 xl:text-sm"
-              >
-                {item.label}
-              </Link>
-            ))}
+            {NAV_ITEMS.map((item) =>
+              item.href === '/courses' ? (
+                <div key={item.href} className="group relative">
+                  <Link
+                    href={item.href}
+                    className="inline-flex items-center gap-1 whitespace-nowrap text-xs text-slate-600 transition hover:text-sky-700 focus-visible:text-sky-700 focus-visible:outline-none dark:text-slate-300 dark:hover:text-sky-400 dark:focus-visible:text-sky-400 xl:text-sm"
+                  >
+                    {item.label}
+                    <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" className="h-3.5 w-3.5">
+                      <path d="m4 6 4 4 4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  </Link>
+                  <div className="invisible absolute left-0 top-full z-50 w-72 translate-y-2 pt-3 opacity-0 transition duration-150 group-hover:visible group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:visible group-focus-within:translate-y-0 group-focus-within:opacity-100">
+                    <div className="rounded-xl border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-[#0A192F]">
+                      {PRACTICE_LINKS.map((practice) => (
+                        <Link
+                          key={practice.href}
+                          href={practice.href}
+                          className="block rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-100 hover:text-sky-700 focus-visible:bg-slate-100 focus-visible:outline-none dark:text-slate-200 dark:hover:bg-slate-800 dark:hover:text-sky-300 dark:focus-visible:bg-slate-800"
+                        >
+                          {practice.label}
+                        </Link>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className="whitespace-nowrap text-xs text-slate-600 transition hover:text-sky-700 dark:text-slate-300 dark:hover:text-sky-400 xl:text-sm"
+                >
+                  {item.label}
+                </Link>
+              )
+            )}
           </nav>
 
           <div className="flex shrink-0 items-center gap-2">
@@ -138,7 +171,10 @@ export default function Navbar({ brandName }: NavbarProps) {
 
             <button
               type="button"
-              onClick={() => setMobileMenuOpen((open) => !open)}
+              onClick={() => {
+                setMobileMenuOpen((open) => !open);
+                if (mobileMenuOpen) setCoursesDropdownOpen(false);
+              }}
               aria-label={mobileMenuOpen ? 'Đóng menu điều hướng' : 'Mở menu điều hướng'}
               aria-expanded={mobileMenuOpen}
               aria-controls="mobile-navigation"
@@ -162,16 +198,64 @@ export default function Navbar({ brandName }: NavbarProps) {
           aria-label="Điều hướng trên điện thoại"
           className={`${mobileMenuOpen ? 'grid' : 'hidden'} gap-1 border-t border-slate-200 px-4 pb-4 pt-3 dark:border-slate-800 lg:hidden`}
         >
-          {NAV_ITEMS.map((item) => (
-            <Link
-              key={item.href}
-              href={item.href}
-              onClick={() => setMobileMenuOpen(false)}
-              className="rounded-lg px-3 py-3 text-sm font-medium text-slate-700 transition hover:bg-slate-100 hover:text-sky-700 dark:text-slate-200 dark:hover:bg-slate-800/70 dark:hover:text-sky-400"
-            >
-              {item.label}
-            </Link>
-          ))}
+          {NAV_ITEMS.map((item) =>
+            item.href === '/courses' ? (
+              <div key={item.href} className="rounded-lg">
+                <div className="flex items-center">
+                  <Link
+                    href={item.href}
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="flex-1 rounded-lg px-3 py-3 text-sm font-medium text-slate-700 transition hover:bg-slate-100 hover:text-sky-700 dark:text-slate-200 dark:hover:bg-slate-800/70 dark:hover:text-sky-400"
+                  >
+                    {item.label}
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => setCoursesDropdownOpen((open) => !open)}
+                    aria-label={coursesDropdownOpen ? 'Đóng menu phòng thực hành' : 'Mở menu phòng thực hành'}
+                    aria-expanded={coursesDropdownOpen}
+                    aria-controls="mobile-practice-links"
+                    className="flex h-10 w-10 items-center justify-center rounded-lg text-slate-600 transition hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+                  >
+                    <svg
+                      aria-hidden="true"
+                      viewBox="0 0 16 16"
+                      fill="none"
+                      className={`h-4 w-4 transition-transform ${coursesDropdownOpen ? 'rotate-180' : ''}`}
+                    >
+                      <path d="m4 6 4 4 4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  </button>
+                </div>
+                {coursesDropdownOpen && (
+                  <div id="mobile-practice-links" className="mb-2 ml-3 border-l border-sky-300 pl-3 dark:border-sky-800">
+                    {PRACTICE_LINKS.map((practice) => (
+                      <Link
+                        key={practice.href}
+                        href={practice.href}
+                        onClick={() => {
+                          setMobileMenuOpen(false);
+                          setCoursesDropdownOpen(false);
+                        }}
+                        className="block rounded-lg px-3 py-2.5 text-sm text-slate-600 transition hover:bg-slate-100 hover:text-sky-700 dark:text-slate-300 dark:hover:bg-slate-800/70 dark:hover:text-sky-400"
+                      >
+                        {practice.label}
+                      </Link>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <Link
+                key={item.href}
+                href={item.href}
+                onClick={() => setMobileMenuOpen(false)}
+                className="rounded-lg px-3 py-3 text-sm font-medium text-slate-700 transition hover:bg-slate-100 hover:text-sky-700 dark:text-slate-200 dark:hover:bg-slate-800/70 dark:hover:text-sky-400"
+              >
+                {item.label}
+              </Link>
+            )
+          )}
         </nav>
       </header>
 

@@ -6,6 +6,11 @@ import {
   type EnglishDialogue,
   type EnglishTopic,
 } from '@/data/english-lab';
+import {
+  RobotMascot,
+  SceneIllustration,
+  type MascotMood,
+} from '@/components/EnglishLabIllustrations';
 
 type LabMode = 'notebook' | 'shadowing' | 'dictation' | 'games';
 
@@ -300,6 +305,33 @@ export default function EnglishLab() {
     setScrambleFeedback('');
   };
 
+  let mascotMood: MascotMood = 'welcome';
+  let mascotMessage = 'Chọn một hoạt động rồi cùng luyện tiếng Anh nhé!';
+
+  if (activeMode === 'dictation' && dictationResult) {
+    mascotMood = dictationResult === 'correct' ? 'happy' : 'thinking';
+    mascotMessage =
+      dictationResult === 'correct'
+        ? 'Tuyệt vời! Bạn nghe và nhận ra từ rất chuẩn.'
+        : 'Gần đúng rồi. Nghe lại câu và thử thêm lần nữa nhé.';
+  } else if (activeMode === 'games') {
+    if (scenarioChoice !== null) {
+      mascotMood =
+        scenarioChoice >= 0 && quizChoices[scenarioChoice] === quizDialogue.answer
+          ? 'happy'
+          : 'thinking';
+      mascotMessage =
+        scenarioChoice >= 0 && quizChoices[scenarioChoice] === quizDialogue.answer
+          ? 'Đáp án tự nhiên đấy! Sẵn sàng cho tình huống kế tiếp chưa?'
+          : 'Cùng xem lại câu trả lời phù hợp rồi thử tình huống khác nhé.';
+    } else if (scrambleFeedback) {
+      mascotMood = scrambleFeedback.startsWith('Chính xác') ? 'happy' : 'thinking';
+      mascotMessage = scrambleFeedback;
+    } else {
+      mascotMessage = 'Bạn có 10 giây để chọn câu trả lời tự nhiên nhất!';
+    }
+  }
+
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12">
       <header className="relative overflow-hidden rounded-3xl border border-sky-500/20 bg-gradient-to-br from-sky-50 via-white to-cyan-50 p-6 dark:from-[#0A192F] dark:via-[#06101e] dark:to-cyan-950/30 sm:p-10">
@@ -312,28 +344,31 @@ export default function EnglishLab() {
             backgroundSize: '28px 28px',
           }}
         />
-        <div className="relative">
-          <p className="font-mono text-xs uppercase tracking-[0.2em] text-sky-700 dark:text-sky-300">
-            ENGLISH PRACTICE · LISTEN · SPEAK · PLAY
-          </p>
-          <h1 className="mt-3 text-3xl font-bold tracking-tight text-slate-950 dark:text-white sm:text-4xl lg:text-5xl">
-            English Lab
-          </h1>
-          <p className="mt-4 max-w-3xl leading-relaxed text-slate-600 dark:text-slate-300">
-            Không gian luyện tiếng Anh giao tiếp qua mẫu câu thực tế, nghe nhại, chép từ và trò
-            chơi phản xạ. Học theo nhịp độ của bạn, trên cả máy tính lẫn điện thoại.
-          </p>
-          <div className="mt-6 flex flex-wrap gap-2 font-mono text-[11px] text-slate-600 dark:text-slate-300">
-            <span className="rounded-full border border-slate-300 bg-white/80 px-3 py-1 dark:border-slate-700 dark:bg-slate-900/60">
-              {topic.scenarios.length} CHẶNG TÌNH HUỐNG
-            </span>
-            <span className="rounded-full border border-slate-300 bg-white/80 px-3 py-1 dark:border-slate-700 dark:bg-slate-900/60">
-              {allDialogues.length} MẪU HỘI THOẠI
-            </span>
-            <span className="rounded-full border border-slate-300 bg-white/80 px-3 py-1 dark:border-slate-700 dark:bg-slate-900/60">
-              4 CHẾ ĐỘ LUYỆN TẬP
-            </span>
+        <div className="relative flex items-center justify-between gap-2 sm:gap-5">
+          <div className="min-w-0 flex-1">
+            <p className="font-mono text-xs uppercase tracking-[0.2em] text-sky-700 dark:text-sky-300">
+              ENGLISH PRACTICE · LISTEN · SPEAK · PLAY
+            </p>
+            <h1 className="mt-3 text-3xl font-bold tracking-tight text-slate-950 dark:text-white sm:text-4xl lg:text-5xl">
+              English Lab
+            </h1>
+            <p className="mt-4 max-w-3xl leading-relaxed text-slate-600 dark:text-slate-300">
+              Không gian luyện tiếng Anh giao tiếp qua mẫu câu thực tế, nghe nhại, chép từ và trò
+              chơi phản xạ. Học theo nhịp độ của bạn, trên cả máy tính lẫn điện thoại.
+            </p>
+            <div className="mt-6 flex flex-wrap gap-2 font-mono text-[10px] text-slate-600 dark:text-slate-300 sm:text-[11px]">
+              <span className="rounded-full border border-slate-300 bg-white/80 px-3 py-1 dark:border-slate-700 dark:bg-slate-900/60">
+                {topic.scenarios.length} CHẶNG TÌNH HUỐNG
+              </span>
+              <span className="rounded-full border border-slate-300 bg-white/80 px-3 py-1 dark:border-slate-700 dark:bg-slate-900/60">
+                {allDialogues.length} MẪU HỘI THOẠI
+              </span>
+              <span className="rounded-full border border-slate-300 bg-white/80 px-3 py-1 dark:border-slate-700 dark:bg-slate-900/60">
+                4 CHẾ ĐỘ LUYỆN TẬP
+              </span>
+            </div>
           </div>
+          <RobotMascot mood="welcome" className="h-20 w-20 shrink-0 sm:h-36 sm:w-36" />
         </div>
       </header>
 
@@ -395,6 +430,25 @@ export default function EnglishLab() {
         ))}
       </nav>
 
+      <section
+        aria-live="polite"
+        className="mt-4 flex items-center gap-3 rounded-2xl border border-sky-200 bg-sky-50/80 px-4 py-3 dark:border-sky-900/70 dark:bg-sky-950/25 sm:gap-5 sm:px-5"
+      >
+        <RobotMascot mood={mascotMood} className="h-16 w-16 shrink-0 sm:h-20 sm:w-20" />
+        <div>
+          <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-sky-700 dark:text-sky-300">
+            {mascotMood === 'happy'
+              ? 'HIGH FIVE!'
+              : mascotMood === 'thinking'
+                ? 'KEEP PRACTICING'
+                : 'YOUR STUDY BUDDY'}
+          </p>
+          <p className="mt-1 text-sm font-semibold text-slate-800 dark:text-slate-100 sm:text-base">
+            {mascotMessage}
+          </p>
+        </div>
+      </section>
+
       {activeMode === 'notebook' && (
         <section className="mt-7 grid items-start gap-5 lg:grid-cols-[260px_minmax(0,1fr)]">
           <aside className={cardClass}>
@@ -412,13 +466,19 @@ export default function EnglishLab() {
                     setVideoStart(null);
                   }}
                   aria-pressed={scenarioIndex === index}
-                  className={`flex min-h-11 items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-xs transition ${
+                  className={`flex min-h-14 items-center justify-between gap-1.5 rounded-lg border px-2 py-2 text-left text-xs transition sm:gap-2 sm:px-3 ${
                     scenarioIndex === index
                       ? 'border-sky-500 bg-sky-50 font-semibold text-sky-900 dark:border-sky-500/70 dark:bg-sky-950/40 dark:text-sky-200'
                       : 'border-slate-200 text-slate-600 hover:border-sky-300 dark:border-slate-800 dark:text-slate-300 dark:hover:border-sky-800'
                   }`}
                 >
-                  <span>{String(index + 1).padStart(2, '0')}. {item.title}</span>
+                  <span className="flex min-w-0 items-center gap-1.5 sm:gap-2">
+                    <SceneIllustration sceneId={item.id} className="h-8 w-12 shrink-0 sm:h-9 sm:w-14" />
+                    <span className="min-w-0 leading-snug">
+                      <span className="font-mono opacity-70">{String(index + 1).padStart(2, '0')}. </span>
+                      {item.title}
+                    </span>
+                  </span>
                   <span className="shrink-0 font-mono text-[10px] opacity-70">
                     {Math.floor(item.startTime / 60)}:{String(item.startTime % 60).padStart(2, '0')}
                   </span>
@@ -430,13 +490,16 @@ export default function EnglishLab() {
           <div className="space-y-5">
             <article className={cardClass}>
               <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-sky-700 dark:text-sky-300">
-                    CHẶNG {String(scenarioIndex + 1).padStart(2, '0')} / {topic.scenarios.length}
-                  </p>
-                  <h2 className="mt-1 text-2xl font-bold text-slate-900 dark:text-white">
-                    {scenario.title}
-                  </h2>
+                <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+                  <SceneIllustration sceneId={scenario.id} className="h-12 w-[4.5rem] shrink-0 sm:h-[4.5rem] sm:w-28" />
+                  <div className="min-w-0">
+                    <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-sky-700 dark:text-sky-300">
+                      CHẶNG {String(scenarioIndex + 1).padStart(2, '0')} / {topic.scenarios.length}
+                    </p>
+                    <h2 className="mt-1 text-xl font-bold text-slate-900 dark:text-white sm:text-2xl">
+                      {scenario.title}
+                    </h2>
+                  </div>
                 </div>
                 <button
                   type="button"
@@ -545,6 +608,7 @@ export default function EnglishLab() {
             <h2 className="mt-2 text-2xl font-bold text-slate-900 dark:text-white">
               Nghe mẫu, nhại lại, rồi tự kiểm tra
             </h2>
+            <SceneIllustration sceneId={scenario.id} className="mt-4 h-auto w-40 sm:w-52" />
             <div className="mt-6 space-y-4">
               <div className="rounded-2xl border border-sky-200 bg-sky-50 p-5 dark:border-sky-900/70 dark:bg-sky-950/30 sm:p-7">
                 <p className="font-mono text-xs uppercase tracking-wider text-sky-700 dark:text-sky-300">
