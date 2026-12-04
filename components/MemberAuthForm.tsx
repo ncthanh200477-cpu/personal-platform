@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/utils/supabase/client';
+import { isOfficialAdmin } from '@/lib/auth';
 
 interface MemberAuthFormProps {
   nextPath?: string;
@@ -14,6 +15,15 @@ function getSafeNextPath(value: string | null | undefined) {
     return '/courses';
   }
   return value;
+}
+
+function getPostLoginPath(value: string | null | undefined, email: string | undefined) {
+  const nextPath = getSafeNextPath(value);
+  const pathname = new URL(nextPath, window.location.origin).pathname;
+  const isAdminPath = pathname === '/admin' || pathname.startsWith('/admin/');
+  if (!isAdminPath) return nextPath;
+
+  return isOfficialAdmin(email) ? nextPath : '/cnc-lab';
 }
 
 export default function MemberAuthForm({
@@ -28,7 +38,7 @@ export default function MemberAuthForm({
   const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const completeAuthentication = () => {
+  const completeAuthentication = (userEmail: string | undefined) => {
     if (onAuthenticated) {
       onAuthenticated();
       return;
@@ -36,7 +46,7 @@ export default function MemberAuthForm({
 
     const requestedPath =
       nextPath ?? new URLSearchParams(window.location.search).get('next');
-    router.replace(getSafeNextPath(requestedPath));
+    router.replace(getPostLoginPath(requestedPath, userEmail));
     router.refresh();
   };
 
@@ -68,7 +78,7 @@ export default function MemberAuthForm({
         return;
       }
 
-      completeAuthentication();
+      completeAuthentication(result.data.user.email);
     } catch (authError) {
       setError(
         authError instanceof Error

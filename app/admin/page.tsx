@@ -14,7 +14,7 @@ export default async function AdminPage() {
   } = await supabase.auth.getUser();
 
   if (!user) redirect('/login?next=%2Fadmin');
-  if (!isOfficialAdmin(user.email)) redirect('/courses?access=admin-only');
+  if (!isOfficialAdmin(user.email)) redirect('/cnc-lab?access=admin-only');
 
   const [
     profileRes,

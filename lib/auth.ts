@@ -1,4 +1,6 @@
 export function isOfficialAdmin(email: string | null | undefined) {
-  const officialEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
-  return Boolean(officialEmail && email?.trim().toLowerCase() === officialEmail);
+  const officialEmail = (
+    process.env.NEXT_PUBLIC_ADMIN_EMAIL?.trim() || 'ncthanh200477@gmail.com'
+  ).toLowerCase();
+  return email?.trim().toLowerCase() === officialEmail;
 }
