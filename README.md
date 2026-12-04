@@ -4,6 +4,7 @@ This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-
 
 - Configure `ADMIN_EMAIL` as a server-only environment variable in `.env.local` and in the deployment environment. It must contain the single email allowed to access `/admin`; if unset, `/admin` denies access to every account.
 - Apply [`supabase/migrations/20261204170000_lab_progress.sql`](./supabase/migrations/20261204170000_lab_progress.sql) to the Supabase project. It creates/upgrades `lab_progress`, enables row-level security, and restricts progress rows to their owner.
+- Apply [`supabase/migrations/20261204174000_cv_profile.sql`](./supabase/migrations/20261204174000_cv_profile.sql) to create the public-read-only `cv_profile` row. Admin CV writes use a server API that verifies `ADMIN_EMAIL`; configure `SUPABASE_SERVICE_ROLE_KEY` as a server-only secret for the API to save changes.
 - Configure real practice file URLs in `data/cnc-lab.ts` and `data/english-lab.ts`. Download controls remain unavailable while their URLs are empty.
 - Email/password sign-up and sign-in use Supabase Auth. Configure the project's email confirmation settings in Supabase Auth as desired.
 

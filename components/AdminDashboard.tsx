@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/utils/supabase/client';
 import ImageCropModal from './ImageCropModal';
+import CvProfileEditor from './CvProfileEditor';
+import { DEFAULT_CV_DATA } from '@/data/cv-profile';
 
 const supabase = createClient();
 
@@ -16,9 +18,13 @@ export default function AdminDashboard({
   initialLibrary = [],
   initialInsights = [],
   initialProjects = [],
+  initialCvDataVi = DEFAULT_CV_DATA.vi,
+  initialCvDataEn = DEFAULT_CV_DATA.en,
 }: any) {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState<'profile' | 'domains' | 'courses' | 'library' | 'insights' | 'projects'>('profile');
+  const [activeTab, setActiveTab] = useState<
+    'profile' | 'domains' | 'courses' | 'library' | 'insights' | 'projects' | 'cv'
+  >('profile');
   const [saving, setSaving] = useState(false);
 
   // State Hồ sơ cá nhân
@@ -265,6 +271,7 @@ export default function AdminDashboard({
     { id: 'library', label: `Thư viện (${initialLibrary.length})` },
     { id: 'insights', label: `Bài viết (${initialInsights.length})` },
     { id: 'projects', label: `Dự án & 3D (${initialProjects.length})` },
+    { id: 'cv', label: 'Quản lý CV (Việt / Anh)' },
   ] as const;
 
   return (
@@ -673,6 +680,13 @@ export default function AdminDashboard({
                 {saving ? 'Đang lưu...' : 'Lưu Dự án'}
               </button>
             </form>
+          )}
+
+          {activeTab === 'cv' && (
+            <CvProfileEditor
+              initialDataVi={initialCvDataVi}
+              initialDataEn={initialCvDataEn}
+            />
           )}
         </div>
       </div>
