@@ -79,7 +79,7 @@ export default async function HomePage() {
                   Khám phá Lộ trình Học tập
                 </Link>
                 <Link
-                  href="/about"
+                  href="/cv"
                   className="w-full rounded-lg border border-sky-400/30 bg-[#061A38]/70 px-6 py-3 text-center text-sm font-semibold text-slate-200 transition hover:border-sky-400 hover:text-white sm:w-auto"
                 >
                   Hồ sơ Chuyên môn

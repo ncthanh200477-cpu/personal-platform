@@ -19,7 +19,7 @@ const NAV_ITEMS = [
   { label: 'Dự án & R&D', href: '/projects' },
   { label: 'Khóa học & Lộ trình', href: '/courses' },
   { label: 'Tài nguyên Kỹ thuật', href: '/library' },
-  { label: 'Hồ sơ & Kinh nghiệm', href: '/about' },
+  { label: 'Hồ sơ & Kinh nghiệm', href: '/cv' },
   { label: 'Liên hệ', href: '/contact' },
 ];
 

@@ -40,7 +40,11 @@ export function MemberAuthProvider({ children }: { children: ReactNode }) {
         if (!active) return;
         if (authError) {
           setUser(null);
-          setError(`Không thể kiểm tra phiên đăng nhập: ${authError.message}`);
+          setError(
+            authError.name === 'AuthSessionMissingError'
+              ? null
+              : `Không thể kiểm tra phiên đăng nhập: ${authError.message}`
+          );
         } else {
           setUser(data.user);
           setError(null);
