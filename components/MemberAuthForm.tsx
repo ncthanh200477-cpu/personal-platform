@@ -23,7 +23,7 @@ function getPostLoginPath(value: string | null | undefined, email: string | unde
   const isAdminPath = pathname === '/admin' || pathname.startsWith('/admin/');
   if (!isAdminPath) return nextPath;
 
-  return isOfficialAdmin(email) ? nextPath : '/cnc-lab';
+  return isOfficialAdmin(email) ? '/admin' : '/cnc-lab';
 }
 
 export default function MemberAuthForm({
@@ -46,7 +46,13 @@ export default function MemberAuthForm({
 
     const requestedPath =
       nextPath ?? new URLSearchParams(window.location.search).get('next');
-    router.replace(getPostLoginPath(requestedPath, userEmail));
+    const destination = getPostLoginPath(requestedPath, userEmail);
+    if (destination === '/admin') {
+      window.location.href = '/admin';
+      return;
+    }
+
+    router.replace(destination);
     router.refresh();
   };
 
@@ -64,7 +70,14 @@ export default function MemberAuthForm({
           : await supabase.auth.signUp({ email: email.trim(), password });
 
       if (result.error) {
-        setError(result.error.message);
+        const invalidCredentials =
+          result.error.code === 'invalid_credentials' ||
+          result.error.message.toLowerCase().includes('invalid login credentials');
+        setError(
+          mode === 'sign-in' && invalidCredentials
+            ? 'Email hoặc mật khẩu không chính xác.'
+            : result.error.message
+        );
         return;
       }
 
@@ -158,17 +171,6 @@ export default function MemberAuthForm({
           />
         </div>
 
-        {error && (
-          <p role="alert" className="rounded-lg border border-rose-300 bg-rose-50 px-3 py-2 text-sm text-rose-800 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-200">
-            {error}
-          </p>
-        )}
-        {message && (
-          <p role="status" className="rounded-lg border border-sky-300 bg-sky-50 px-3 py-2 text-sm text-sky-900 dark:border-sky-900 dark:bg-sky-950/40 dark:text-sky-200">
-            {message}
-          </p>
-        )}
-
         <button
           type="submit"
           disabled={loading}
@@ -180,6 +182,16 @@ export default function MemberAuthForm({
               ? 'Đăng nhập và lưu tiến độ'
               : 'Đăng ký miễn phí'}
         </button>
+        {error && (
+          <p role="alert" className="rounded-lg border border-rose-300 bg-rose-50 px-3 py-2 text-sm text-rose-800 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-200">
+            {error}
+          </p>
+        )}
+        {message && (
+          <p role="status" className="rounded-lg border border-sky-300 bg-sky-50 px-3 py-2 text-sm text-sky-900 dark:border-sky-900 dark:bg-sky-950/40 dark:text-sky-200">
+            {message}
+          </p>
+        )}
       </form>
     </div>
   );

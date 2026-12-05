@@ -73,16 +73,16 @@ export default async function HomePage() {
 
               <div className="mt-9 flex flex-col gap-3 sm:flex-row sm:gap-4">
                 <Link
-                  href="/roadmap"
+                  href="/cv"
                   className="w-full rounded-lg bg-sky-500 px-6 py-3 text-center text-sm font-semibold text-white shadow-lg shadow-sky-500/25 transition hover:bg-sky-400 sm:w-auto"
                 >
-                  Khám phá Lộ trình Học tập
+                  Xem CV / Hồ sơ
                 </Link>
                 <Link
-                  href="/cv"
+                  href="/courses"
                   className="w-full rounded-lg border border-sky-400/30 bg-[#061A38]/70 px-6 py-3 text-center text-sm font-semibold text-slate-200 transition hover:border-sky-400 hover:text-white sm:w-auto"
                 >
-                  Hồ sơ Chuyên môn
+                  Phòng thực hành Lab
                 </Link>
               </div>
             </div>
