@@ -1,11 +1,12 @@
 'use client';
 
 import { useState, type FormEvent, type ReactNode } from 'react';
-import type {
-  CvExperience,
-  CvHighlight,
-  CvProfileData,
-  CvSkillGroup,
+import {
+  isCvProfileData,
+  type CvExperience,
+  type CvHighlight,
+  type CvProfileData,
+  type CvSkillGroup,
 } from '@/data/cv-profile';
 
 interface CvProfileEditorProps {
@@ -37,6 +38,8 @@ export default function CvProfileEditor({
     en: initialDataEn,
   });
   const [saving, setSaving] = useState(false);
+  const [translating, setTranslating] = useState(false);
+  const [autoSyncEnglish, setAutoSyncEnglish] = useState(true);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const profile = profiles[language];
@@ -84,6 +87,7 @@ export default function CvProfileEditor({
 
   const handleSave = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    const shouldSyncEnglish = language === 'vi' && autoSyncEnglish;
     setSaving(true);
     setError('');
     setMessage('');
@@ -93,8 +97,10 @@ export default function CvProfileEditor({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          action: 'save',
           data_vi: profiles.vi,
           data_en: profiles.en,
+          autoSyncEnglish: shouldSyncEnglish,
         }),
       });
 
@@ -110,7 +116,20 @@ export default function CvProfileEditor({
         throw new Error(apiError);
       }
 
-      setMessage('Đã lưu CV tiếng Việt và tiếng Anh lên hệ thống.');
+      if (
+        typeof result === 'object' &&
+        result !== null &&
+        'data_en' in result &&
+        isCvProfileData(result.data_en)
+      ) {
+        const savedEnglishProfile = result.data_en;
+        setProfiles((current) => ({ ...current, en: savedEnglishProfile }));
+      }
+      setMessage(
+        shouldSyncEnglish
+          ? 'Đã lưu CV tiếng Việt và đồng bộ bản English lên hệ thống.'
+          : 'Đã lưu CV tiếng Việt và tiếng Anh lên hệ thống.'
+      );
     } catch (saveError) {
       setError(
         saveError instanceof Error
@@ -119,6 +138,53 @@ export default function CvProfileEditor({
       );
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleTranslateEnglish = async () => {
+    setTranslating(true);
+    setError('');
+    setMessage('');
+
+    try {
+      const response = await fetch('/api/admin/cv', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'translate', data_vi: profiles.vi }),
+      });
+      const result: unknown = await response.json();
+
+      if (!response.ok) {
+        const apiError =
+          typeof result === 'object' &&
+          result !== null &&
+          'error' in result &&
+          typeof result.error === 'string'
+            ? result.error
+            : 'Không thể dịch CV. Vui lòng thử lại.';
+        throw new Error(apiError);
+      }
+
+      if (
+        typeof result !== 'object' ||
+        result === null ||
+        !('data_en' in result) ||
+        !isCvProfileData(result.data_en)
+      ) {
+        throw new Error('Dữ liệu bản dịch trả về không hợp lệ.');
+      }
+
+      const translatedProfile = result.data_en;
+      setProfiles((current) => ({ ...current, en: translatedProfile }));
+      setMessage('Đã tạo bản English. Vui lòng rà soát và chỉnh sửa trước khi lưu.');
+    } catch (translationError) {
+      setError(
+        translationError instanceof Error
+          ? translationError.message
+          : 'Đã xảy ra lỗi khi dịch CV. Vui lòng thử lại.'
+      );
+    } finally {
+      setTranslating(false);
     }
   };
 
@@ -185,7 +251,7 @@ export default function CvProfileEditor({
         <div>
           <h2 className="text-xl font-bold text-white">Quản lý CV (Việt / Anh)</h2>
           <p className="mt-1 text-sm text-slate-400">
-            Chỉnh sửa từng ngôn ngữ độc lập; nút lưu sẽ cập nhật cả hai bản lên Supabase.
+            Bản dịch được tạo nội bộ, không gửi dữ liệu CV tới dịch vụ bên ngoài.
           </p>
         </div>
         <div className="flex rounded-lg border border-sky-400/20 bg-[#020813] p-1" role="group" aria-label="Chọn ngôn ngữ CV cần sửa">
@@ -213,6 +279,36 @@ export default function CvProfileEditor({
           ))}
         </div>
       </div>
+
+      <label className="flex items-start gap-3 rounded-xl border border-sky-400/20 bg-sky-500/5 p-4 text-sm text-slate-200">
+        <input
+          type="checkbox"
+          checked={autoSyncEnglish}
+          onChange={(event) => setAutoSyncEnglish(event.target.checked)}
+          className="mt-0.5 h-4 w-4 accent-sky-500"
+        />
+        <span>
+          <span className="block font-semibold text-white">
+            Tự động dịch và đồng bộ sang bản English khi lưu CV Tiếng Việt
+          </span>
+          <span className="mt-1 block text-xs text-slate-400">
+            Khi bật, lưu từ tab Tiếng Việt sẽ thay thế bản English hiện tại bằng bản dịch mới.
+          </span>
+        </span>
+      </label>
+
+      {language === 'en' && (
+        <button
+          type="button"
+          onClick={handleTranslateEnglish}
+          disabled={translating}
+          className="min-h-10 rounded-lg border border-violet-400/40 px-4 py-2 text-sm font-semibold text-violet-200 transition hover:bg-violet-500/10 disabled:cursor-wait disabled:opacity-60"
+        >
+          {translating
+            ? 'Đang tạo bản dịch...'
+            : 'Dịch từ bản Tiếng Việt sang English ngay'}
+        </button>
+      )}
 
       <section className="space-y-4">
         <h3 className="border-b border-sky-400/20 pb-2 text-sm font-bold text-white">

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createClient as createSupabaseClient } from '@supabase/supabase-js';
 import { isCvProfileData } from '@/data/cv-profile';
+import { translateCvProfileToEnglish } from '@/lib/cv-translation';
 import { isOfficialAdmin } from '@/lib/auth';
 import { createClient as createServerClient } from '@/utils/supabase/server';
 
@@ -30,14 +31,6 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Bạn không có quyền cập nhật CV.' }, { status: 403 });
   }
 
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!serviceRoleKey) {
-    return NextResponse.json(
-      { error: 'Máy chủ chưa cấu hình SUPABASE_SERVICE_ROLE_KEY.' },
-      { status: 503 }
-    );
-  }
-
   let payload: unknown;
   try {
     payload = await request.json();
@@ -45,12 +38,37 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Dữ liệu gửi lên không phải JSON hợp lệ.' }, { status: 400 });
   }
 
-  if (
-    !isRecord(payload) ||
-    !isCvProfileData(payload.data_vi) ||
-    !isCvProfileData(payload.data_en)
-  ) {
+  if (!isRecord(payload) || !isCvProfileData(payload.data_vi)) {
     return NextResponse.json({ error: 'Dữ liệu CV không hợp lệ.' }, { status: 400 });
+  }
+
+  if (payload.action === 'translate') {
+    return NextResponse.json({
+      success: true,
+      data_en: translateCvProfileToEnglish(payload.data_vi),
+    });
+  }
+
+  if (
+    (payload.action !== undefined && payload.action !== 'save') ||
+    (payload.autoSyncEnglish !== undefined && typeof payload.autoSyncEnglish !== 'boolean')
+  ) {
+    return NextResponse.json({ error: 'Yêu cầu lưu CV không hợp lệ.' }, { status: 400 });
+  }
+
+  const dataEn = payload.autoSyncEnglish
+    ? translateCvProfileToEnglish(payload.data_vi)
+    : payload.data_en;
+  if (!isCvProfileData(dataEn)) {
+    return NextResponse.json({ error: 'Dữ liệu CV tiếng Anh không hợp lệ.' }, { status: 400 });
+  }
+
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!serviceRoleKey) {
+    return NextResponse.json(
+      { error: 'Máy chủ chưa cấu hình SUPABASE_SERVICE_ROLE_KEY.' },
+      { status: 503 }
+    );
   }
 
   const supabase = createSupabaseClient(
@@ -68,7 +86,7 @@ export async function POST(request: Request) {
     {
       id: 'main',
       data_vi: payload.data_vi,
-      data_en: payload.data_en,
+      data_en: dataEn,
       updated_at: new Date().toISOString(),
     },
     { onConflict: 'id' }
@@ -81,5 +99,5 @@ export async function POST(request: Request) {
     );
   }
 
-  return NextResponse.json({ success: true });
+  return NextResponse.json({ success: true, data_en: dataEn });
 }

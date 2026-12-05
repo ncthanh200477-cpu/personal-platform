@@ -5,6 +5,7 @@ This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-
 - Configure `NEXT_PUBLIC_ADMIN_EMAIL` in `.env.local` and in the deployment environment to override the one email allowed to access `/admin`. If unset or blank, the allowlist defaults to `ncthanh200477@gmail.com`. The address is public configuration, not a secret.
 - Apply [`supabase/migrations/20261204170000_lab_progress.sql`](./supabase/migrations/20261204170000_lab_progress.sql) to the Supabase project. It creates/upgrades `lab_progress`, enables row-level security, and restricts progress rows to their owner.
 - Apply [`supabase/migrations/20261204174000_cv_profile.sql`](./supabase/migrations/20261204174000_cv_profile.sql) to create the public-read-only `cv_profile` row. Admin CV writes use a server API that verifies the configured admin email; configure `SUPABASE_SERVICE_ROLE_KEY` as a server-only secret for the API to save changes.
+- In `/admin` → CV management, saving the Vietnamese profile can automatically synchronize an English draft. Translation uses an internal mechanical-engineering terminology dictionary; review and edit the English copy before publishing. CV content is not sent to an external translation service.
 - Configure real practice file URLs in `data/cnc-lab.ts` and `data/english-lab.ts`. Download controls remain unavailable while their URLs are empty.
 - Email/password sign-up and sign-in use Supabase Auth. Configure the project's email confirmation settings in Supabase Auth as desired.
 
