@@ -41,10 +41,12 @@ export default async function CvPage() {
     : { ...DEFAULT_CV_DATA.en, email: fallbackEmail };
 
   return (
-    <CvProfileDocument
-      dataVi={dataVi}
-      dataEn={dataEn}
-      portraitUrl={profile?.avatar_url ?? null}
-    />
+    <div data-cv-print-page>
+      <CvProfileDocument
+        dataVi={dataVi}
+        dataEn={dataEn}
+        portraitUrl={profile?.avatar_url ?? null}
+      />
+    </div>
   );
 }

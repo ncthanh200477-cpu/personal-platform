@@ -445,29 +445,6 @@
 }
 
 @media print {
-  @page {
-    size: A4;
-    margin: 0;
-  }
-
-  :global(body):has(.page) {
-    display: block !important;
-    min-height: 0 !important;
-    background: #fff !important;
-    background-image: none !important;
-    color: #111827 !important;
-  }
-
-  :global(body):has(.page) > :global(header),
-  :global(body):has(.page) > :global(footer) {
-    display: none !important;
-  }
-
-  :global(body):has(.page) > :global(div) {
-    display: block !important;
-    min-height: 0 !important;
-  }
-
   .page {
     min-height: 0 !important;
     padding: 0 !important;
@@ -480,12 +457,13 @@
   }
 
   .sheet {
-    width: 210mm !important;
-    min-height: 297mm;
+    box-sizing: border-box !important;
+    width: 100% !important;
+    min-height: 0 !important;
     margin: 0 !important;
     border: 0 !important;
     border-radius: 0 !important;
-    padding: 13mm 14mm !important;
+    padding: 5mm !important;
     background: #fff !important;
     color: #111827 !important;
     box-shadow: none !important;
@@ -512,5 +490,147 @@
   .sheet .portrait {
     border-color: #cbd5e1 !important;
     background-color: #f1f5f9 !important;
+  }
+
+  .cvHeader {
+    grid-template-columns: minmax(0, 1fr) 20mm;
+    gap: 4mm;
+    padding-bottom: 3mm;
+  }
+
+  .name {
+    margin-top: 1mm;
+    font-size: 24px;
+    line-height: 1.1;
+  }
+
+  .eyebrow {
+    font-size: 8px;
+    letter-spacing: 0.12em;
+  }
+
+  .title {
+    margin-top: 1.5mm;
+    font-size: 10px;
+    line-height: 1.3;
+  }
+
+  .contactList {
+    gap: 1mm 3mm;
+    margin-top: 2mm;
+    font-size: 8px;
+    line-height: 1.25;
+  }
+
+  .portrait {
+    width: 20mm;
+    height: 24mm;
+    border-radius: 2mm;
+  }
+
+  .columns {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: 4mm;
+    padding-top: 3mm;
+  }
+
+  .sidebar {
+    grid-column: span 4;
+    gap: 3mm;
+    padding-right: 3mm;
+  }
+
+  .mainColumn {
+    grid-column: span 8;
+    gap: 2mm;
+  }
+
+  .sectionTitle {
+    margin-bottom: 1.5mm;
+    padding-bottom: 0.8mm;
+    font-size: 9px;
+    line-height: 1.2;
+  }
+
+  .skillGroups {
+    gap: 1.5mm;
+  }
+
+  .skillGroup h3,
+  .entry h3 {
+    font-size: 10px;
+    line-height: 1.2;
+  }
+
+  .skillGroup p,
+  .languageList,
+  .detail,
+  .project p,
+  .objective {
+    font-size: 11px;
+    line-height: 1.3;
+  }
+
+  .skillGroup p {
+    margin-top: 0.5mm;
+    overflow-wrap: anywhere;
+  }
+
+  .languageList {
+    gap: 1mm;
+  }
+
+  .objective {
+    font-size: 11px;
+    line-height: 1.3;
+  }
+
+  .timeline {
+    gap: 2mm;
+  }
+
+  .entry {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .organization {
+    margin-top: 0.5mm;
+    font-size: 9px;
+    line-height: 1.25;
+  }
+
+  .period {
+    font-size: 8px;
+  }
+
+  .detail {
+    margin-top: 0.7mm;
+  }
+
+  .researchTitle {
+    margin-top: 1.5mm;
+  }
+
+  .projectGrid {
+    gap: 2mm;
+  }
+
+  .project {
+    break-inside: avoid;
+    page-break-inside: avoid;
+    padding-left: 1.5mm;
+  }
+
+  .projectTitle {
+    font-size: 9px;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+
+  .project p {
+    margin-top: 0.5mm;
+    font-size: 9px;
+    line-height: 1.25;
   }
 }
