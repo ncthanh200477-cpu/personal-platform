@@ -1,7 +1,10 @@
 import { NextResponse } from 'next/server';
 import { createClient as createSupabaseClient } from '@supabase/supabase-js';
 import { isCvProfileData } from '@/data/cv-profile';
-import { translateCvProfileToEnglish } from '@/lib/cv-translation';
+import {
+  CvTranslationError,
+  translateCvProfileToEnglish,
+} from '@/lib/cv-translation';
 import { isOfficialAdmin } from '@/lib/auth';
 import { createClient as createServerClient } from '@/utils/supabase/server';
 
@@ -43,9 +46,17 @@ export async function POST(request: Request) {
   }
 
   if (payload.action === 'translate') {
+    let dataEn: ReturnType<typeof translateCvProfileToEnglish>;
+    try {
+      dataEn = translateCvProfileToEnglish(payload.data_vi);
+    } catch (error) {
+      if (!(error instanceof CvTranslationError)) throw error;
+      return NextResponse.json({ error: error.message }, { status: 422 });
+    }
+
     return NextResponse.json({
       success: true,
-      data_en: translateCvProfileToEnglish(payload.data_vi),
+      data_en: dataEn,
     });
   }
 
@@ -56,9 +67,15 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Yêu cầu lưu CV không hợp lệ.' }, { status: 400 });
   }
 
-  const dataEn = payload.autoSyncEnglish
-    ? translateCvProfileToEnglish(payload.data_vi)
-    : payload.data_en;
+  let dataEn = payload.data_en;
+  if (payload.autoSyncEnglish) {
+    try {
+      dataEn = translateCvProfileToEnglish(payload.data_vi);
+    } catch (error) {
+      if (!(error instanceof CvTranslationError)) throw error;
+      return NextResponse.json({ error: error.message }, { status: 422 });
+    }
+  }
   if (!isCvProfileData(dataEn)) {
     return NextResponse.json({ error: 'Dữ liệu CV tiếng Anh không hợp lệ.' }, { status: 400 });
   }

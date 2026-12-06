@@ -35,8 +35,15 @@
 
   h1,
   h2,
-  h3 {
-    font-family: var(--font-heading), sans-serif;
+  h3,
+  h4,
+  h5,
+  h6,
+  input,
+  textarea,
+  select,
+  button {
+    font-family: var(--font-sans), sans-serif;
   }
 
   html.dark body {
@@ -142,6 +149,12 @@ blockquote {
     margin: 0 !important;
     background: #fff !important;
     background-image: none !important;
+  }
+
+  body:has([data-cv-print-page]),
+  [data-cv-print-page],
+  [data-cv-print-page] * {
+    font-family: var(--font-sans), sans-serif !important;
   }
 
   body:has([data-cv-print-page]) {

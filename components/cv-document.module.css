@@ -153,7 +153,7 @@
   border-radius: 0.9rem;
   background: #e0f2fe;
   color: #0369a1;
-  font-family: var(--font-heading), sans-serif;
+  font-family: var(--font-sans), sans-serif;
   font-size: 1.75rem;
   font-weight: 800;
 }

@@ -12,7 +12,18 @@ const exactTranslations = new Map<string, string>([
     'Develop mechanical engineering solutions spanning mold design, CNC machining, and production automation. Apply experimental methods and data analysis to improve quality, performance, and manufacturability.',
   ],
   ['Kỹ sư Cơ khí', 'Mechanical Engineer'],
+  ['Thực tập sinh', 'Intern'],
   ['Thực tập sản xuất', 'Manufacturing Intern'],
+  [
+    'Số 8, đường 4c, Linh Xuân, Thủ Đức',
+    'No. 8, Street 4C, Linh Xuan, Thu Duc City, Ho Chi Minh City',
+  ],
+  ['Công ty TNHH Hiếu NTC', 'Hieu NTC Co., Ltd.'],
+  ['Công ty TNHH VISION INTERNATIONAL', 'VISION INTERNATIONAL Co., Ltd.'],
+  [
+    'Công ty TNHH HAITIAN PERCISION MACHINERY (Việt Nam)',
+    'HAITIAN PRECISION MACHINERY (Vietnam) Co., Ltd.',
+  ],
   [
     'Vận hành & quản lý sản xuất ép phun nhựa',
     'Plastic Injection Molding Operations & Production Management',
@@ -38,6 +49,22 @@ const exactTranslations = new Map<string, string>([
   [
     'Tham gia quy trình chế tạo khuôn đúc mẫu chảy và thực hành lập trình robot công nghiệp ABB bằng RAPID.',
     'Participated in investment-casting mold manufacturing and practiced industrial robot programming with ABB RAPID.',
+  ],
+  [
+    'Thực tập tối ưu hóa quy trình sản và quản lý sản xuất tại bộ phận Khuôn Cứng',
+    'Interned in production-process optimization and production management in the Hard Mold Department.',
+  ],
+  [
+    'Thực tập lắp ráp, vận hành, bảo trì bảo dưỡng máy ép nhựa',
+    'Interned in assembling, operating, and maintaining plastic injection molding machines.',
+  ],
+  [
+    'Giải Nhì · Hội thi lập trình và gia công CNC gỗ lần IV',
+    'Second Prize · 4th Wood CNC Machining & Programming Competition',
+  ],
+  [
+    'Thiết kế sản phẩm và lập trình máy gia công CNC gỗ',
+    'Designed products and programmed wood CNC machining equipment.',
   ],
   ['Kỹ sư Công nghệ Kỹ thuật Cơ khí', 'B.Eng. in Mechanical Engineering Technology'],
   [
@@ -77,6 +104,55 @@ const exactTranslations = new Map<string, string>([
     'Scenario-based English communication practice.',
   ],
 ]);
+
+const normalizedExactTranslations = new Map(
+  [...exactTranslations].map(([source, target]) => [
+    source.trim().toLocaleLowerCase('vi'),
+    target,
+  ])
+);
+
+const phraseTranslations: Array<[string, string]> = [
+  [
+    'thực tập tối ưu hóa quy trình sản và quản lý sản xuất tại bộ phận khuôn cứng',
+    'Interned in production-process optimization and production management in the Hard Mold Department.',
+  ],
+  [
+    'thực tập lắp ráp, vận hành, bảo trì bảo dưỡng máy ép nhựa',
+    'Interned in assembling, operating, and maintaining plastic injection molding machines.',
+  ],
+  [
+    'thiết kế sản phẩm và lập trình máy gia công cnc gỗ',
+    'Designed products and programmed wood CNC machining equipment.',
+  ],
+  [
+    'hội thi lập trình và gia công cnc gỗ lần iv',
+    '4th Wood CNC Machining & Programming Competition',
+  ],
+  [
+    'phối hợp quản lý nguồn cung ứng linh kiện kỹ thuật',
+    'coordinate technical component supply management',
+  ],
+  ['điều độ kế hoạch', 'production planning and scheduling'],
+  ['kiểm soát thông số máy', 'monitor machine parameters'],
+  ['tối ưu quy trình sản xuất', 'optimize manufacturing processes'],
+  ['tại bộ phận khuôn cứng', 'in the Hard Mold Department'],
+  ['tham gia quy trình', 'Participated in the process of'],
+  ['và thực hành', 'and practiced'],
+  ['bảo trì bảo dưỡng', 'maintenance and servicing'],
+  ['máy ép nhựa', 'plastic injection molding machines'],
+  ['gia công cnc gỗ', 'wood CNC machining'],
+  ['lập trình robot công nghiệp abb bằng rapid', 'programming ABB industrial robots with RAPID'],
+  ['khuôn đúc mẫu chảy', 'investment casting mold'],
+  ['ép phun nhựa', 'plastic injection molding'],
+  ['lắp ráp', 'assembly'],
+  ['vận hành', 'operations'],
+  ['hiện tại', 'Present'],
+];
+
+const sortedPhraseTranslations = [...phraseTranslations].sort(
+  ([left], [right]) => right.length - left.length
+);
 
 const technicalTerms: Array<[string, string]> = [
   ['đại học sư phạm kỹ thuật tp. hồ chí minh', 'Ho Chi Minh City University of Technology and Education'],
@@ -129,33 +205,78 @@ const sortedTechnicalTerms = [...technicalTerms].sort(
   ([left], [right]) => right.length - left.length
 );
 
+const vietnameseDiacritics =
+  /[ăâđêôơưàáạảãằắặẳẵầấậẩẫèéẹẻẽềếệểễìíịỉĩòóọỏõồốộổỗờớợởỡùúụủũừứựửữỳýỵỷỹ]/i;
+
+export class CvTranslationError extends Error {
+  constructor() {
+    super(
+      'Bản dịch nội bộ chưa có cụm từ phù hợp. Hãy bổ sung bản dịch cho nội dung CV này trước khi lưu.'
+    );
+    this.name = 'CvTranslationError';
+  }
+}
+
 function escapeRegExp(value: string) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 function translateText(value: string) {
-  const exact = exactTranslations.get(value.trim());
+  const exact = normalizedExactTranslations.get(value.trim().toLocaleLowerCase('vi'));
   if (exact) return exact;
 
-  return sortedTechnicalTerms.reduce(
-    (translated, [source, target]) =>
-      translated.replace(new RegExp(escapeRegExp(source), 'gi'), target),
+  const translated = sortedPhraseTranslations.reduce(
+    (text, [source, target]) =>
+      text.replace(new RegExp(escapeRegExp(source), 'gi'), target),
     value
   );
+  const normalized = sortedTechnicalTerms.reduce(
+    (translated, [source, target]) =>
+      translated.replace(new RegExp(escapeRegExp(source), 'gi'), target),
+    translated
+  );
+
+  if (vietnameseDiacritics.test(normalized)) {
+    throw new CvTranslationError();
+  }
+
+  return normalized;
+}
+
+function stripVietnameseDiacritics(value: string) {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D');
+}
+
+function translateOrganization(value: string) {
+  const exact = normalizedExactTranslations.get(value.trim().toLocaleLowerCase('vi'));
+  if (exact) return exact;
+
+  if (/^công ty tnhh\s+/i.test(value)) {
+    const companyName = value.replace(/^công ty tnhh\s+/i, '').trim();
+    return `${stripVietnameseDiacritics(companyName).replace(/\(Viet Nam\)/i, '(Vietnam)')} Co., Ltd.`;
+  }
+
+  return translateText(value);
 }
 
 export function translateCvProfileToEnglish(data: CvProfileData): CvProfileData {
   return {
     ...data,
-    fullName: translateText(data.fullName),
+    fullName: stripVietnameseDiacritics(data.fullName).toLocaleUpperCase('en-US'),
     professionalTitle: translateText(data.professionalTitle),
-    address: translateText(data.address),
+    address:
+      normalizedExactTranslations.get(data.address.trim().toLocaleLowerCase('vi')) ??
+      translateText(data.address),
     objective: translateText(data.objective),
     experiences: data.experiences.map((experience) => ({
       ...experience,
       role: translateText(experience.role),
-      organization: translateText(experience.organization),
-      period: translateText(experience.period),
+      organization: translateOrganization(experience.organization),
+      period: experience.period.replace(/hiện tại/gi, 'Present'),
       description: translateText(experience.description),
     })),
     education: {

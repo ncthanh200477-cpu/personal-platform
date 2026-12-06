@@ -1,28 +1,21 @@
 import type { Metadata } from 'next';
-import { Be_Vietnam_Pro, JetBrains_Mono, Space_Grotesk } from 'next/font/google';
+import { Be_Vietnam_Pro, JetBrains_Mono } from 'next/font/google';
 import Link from 'next/link';
 import { createClient } from '@supabase/supabase-js';
 import './globals.css';
 import Navbar from '@/components/Navbar';
 import { MemberAuthProvider } from '@/components/MemberAuthProvider';
 
-const headingFont = Space_Grotesk({
-  subsets: ['vietnamese'],
-  weight: ['600', '700'],
-  variable: '--font-heading',
-  display: 'swap',
-});
-
-const bodyFont = Be_Vietnam_Pro({
-  subsets: ['vietnamese'],
-  weight: ['400', '500', '600'],
+const beVietnamPro = Be_Vietnam_Pro({
+  subsets: ['latin', 'vietnamese'],
+  weight: ['400', '500', '600', '700', '800'],
   variable: '--font-sans',
   display: 'swap',
 });
 
-const monoFont = JetBrains_Mono({
-  subsets: ['vietnamese'],
-  weight: ['400', '500'],
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ['latin', 'vietnamese'],
+  weight: ['400', '500', '600'],
   variable: '--font-mono',
   display: 'swap',
 });
@@ -53,10 +46,10 @@ export default async function RootLayout({
   return (
     <html
       lang="vi"
-      className={`dark ${headingFont.variable} ${bodyFont.variable} ${monoFont.variable}`}
+      className={`dark ${beVietnamPro.variable} ${jetbrainsMono.variable}`}
       suppressHydrationWarning
     >
-      <body className="flex min-h-screen flex-col antialiased">
+      <body className="flex min-h-screen flex-col font-sans antialiased">
         <MemberAuthProvider>
           <Navbar brandName={brandName} />
           <div className="flex-1">{children}</div>
