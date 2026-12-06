@@ -5,12 +5,13 @@ import {
   cncToolpathSamples,
   type CncToolpathSample,
 } from '@/data/cnc-operation-lab';
+import CncToolpath3DView from './CncToolpath3DView';
 
-type MachineMode = CncToolpathSample['machine'];
+export type MachineMode = CncToolpathSample['machine'];
 type MoveKind = 'rapid' | 'linear' | 'arc-cw' | 'arc-ccw' | 'cycle' | 'modal';
 type Compensation = 'left' | 'right' | null;
 
-interface Position {
+export interface Position {
   x: number;
   y: number;
   z: number;
@@ -21,13 +22,13 @@ interface PlotPoint {
   v: number;
 }
 
-interface MotionSegment {
+export interface MotionSegment {
   start: Position;
   end: Position;
   kind: 'rapid' | 'linear';
 }
 
-interface MotionBlock {
+export interface MotionBlock {
   lineIndex: number;
   code: string;
   start: Position;
@@ -47,6 +48,7 @@ interface MotionBlock {
   toolDiameter: number;
   coolant: boolean;
   compensation: Compensation;
+  spindleDirection: -1 | 0 | 1;
 }
 
 interface ArcGeometry {
@@ -255,6 +257,7 @@ function parseProgram(lines: string[], machine: MachineMode): MotionBlock[] {
   let compensation: Compensation = null;
   let tool = 'T0202';
   let coolant = false;
+  let spindleDirection: -1 | 0 | 1 = 0;
   let roughStep = 2;
   let roughRetract = 1;
   let compensatedPosition: Position | null = null;
@@ -288,6 +291,9 @@ function parseProgram(lines: string[], machine: MachineMode): MotionBlock[] {
     const nextSpindle = readWord(code, 'S');
     if (nextFeed !== null) feed = nextFeed;
     if (nextSpindle !== null && !gCodes.includes(92)) spindle = nextSpindle;
+    if (/\bM0?3\b/i.test(code)) spindleDirection = 1;
+    if (/\bM0?4\b/i.test(code)) spindleDirection = -1;
+    if (/\bM0?5\b/i.test(code)) spindleDirection = 0;
     if (/\bM0?8\b/i.test(code)) coolant = true;
     if (/\bM0?9\b/i.test(code)) coolant = false;
     const toolMatch = code.match(/\bT(\d{2,4})\b/i);
@@ -490,6 +496,7 @@ function parseProgram(lines: string[], machine: MachineMode): MotionBlock[] {
       toolDiameter: 5,
       coolant,
       compensation,
+      spindleDirection,
     });
     position = end;
   });
@@ -661,6 +668,8 @@ function explainCode(code: string) {
     [/\bM99\b/i, 'M99: kết thúc chương trình con và trở về chương trình gọi.'],
     [/\bM0?8\b/i, 'M08: bật dung dịch tưới nguội.'],
     [/\bM0?9\b/i, 'M09: tắt dung dịch tưới nguội.'],
+    [/\bM0?[34]\b/i, 'M03/M04: chạy trục chính theo chiều thuận/nghịch.'],
+    [/\bM0?5\b/i, 'M05: dừng trục chính.'],
     [/\bT\d{2,4}\b/i, 'Txxxx: gọi vị trí dao và offset tương ứng.'],
     [/\bG90\b/i, 'G90: lập trình tọa độ tuyệt đối.'],
     [/\bG91\b/i, 'G91: lập trình tọa độ tương đối.'],
@@ -928,6 +937,8 @@ export default function CncToolpathSimulator() {
   const [machine, setMachine] = useState<MachineMode>(initialSample.machine);
   const [codeLines, setCodeLines] = useState<string[]>(initialSample.lines);
   const [speed, setSpeed] = useState(1);
+  const [viewMode, setViewMode] = useState<'2d' | '3d'>('2d');
+  const [hasOpened3D, setHasOpened3D] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
   const [playbackMode, setPlaybackMode] = useState<'auto' | 'single'>('auto');
   const [completedCount, setCompletedCount] = useState(0);
@@ -1240,7 +1251,7 @@ export default function CncToolpathSimulator() {
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <p className="font-mono text-[10px] uppercase tracking-wider text-sky-700 dark:text-sky-300">
-                SVG TOOLPATH VIEW
+                CNC TOOLPATH VIEW
               </p>
               <h3 className="mt-1 text-lg font-bold text-slate-900 dark:text-white">
                 Đường chạy dao · {machine === 'lathe' ? 'Tiện X/Z' : 'Phay X/Y/Z'}
@@ -1257,7 +1268,35 @@ export default function CncToolpathSimulator() {
             </span>
           </div>
 
-          <div className={`mt-4 ${machine === 'mill' ? 'grid grid-cols-[minmax(0,1fr)_72px] items-stretch gap-2' : ''}`}>
+          <div className="mt-4 flex gap-2" role="group" aria-label="Chế độ xem mô phỏng">
+            {([
+              ['2d', '2D Kỹ thuật'],
+              ['3d', '3D Trực quan'],
+            ] as const).map(([mode, label]) => (
+              <button
+                key={mode}
+                type="button"
+                aria-pressed={viewMode === mode}
+                onClick={() => {
+                  if (mode === '3d') setHasOpened3D(true);
+                  setViewMode(mode);
+                }}
+                className={`min-h-9 rounded-lg border px-3 text-xs font-semibold transition ${
+                  viewMode === mode
+                    ? 'border-sky-500 bg-sky-500/10 text-sky-200'
+                    : 'border-slate-700 text-slate-400 hover:border-sky-400 hover:text-sky-200'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div
+            className={`mt-3 ${viewMode === '2d' ? '' : 'hidden'} ${
+              machine === 'mill' ? 'grid grid-cols-[minmax(0,1fr)_72px] items-stretch gap-2' : ''
+            }`}
+          >
             <SvgToolpath
               blocks={blocks}
               machine={machine}
@@ -1289,6 +1328,22 @@ export default function CncToolpathSimulator() {
               </aside>
             )}
           </div>
+          {hasOpened3D && (
+            <div className={`mt-3 ${viewMode === '3d' ? '' : 'hidden'}`}>
+              <CncToolpath3DView
+                active={viewMode === '3d'}
+                machine={machine}
+                blocks={blocks}
+                completedCount={completedCount}
+                activeIndex={activeBlockIndex}
+                progress={movementProgress}
+                currentPosition={currentPosition}
+                toolName={displayTool}
+                spindleDirection={statusBlock?.spindleDirection ?? 0}
+                spindleSpeed={statusBlock?.spindle ?? null}
+              />
+            </div>
+          )}
 
           <div className="mt-3 grid grid-cols-2 gap-2 rounded-xl border border-sky-900/70 bg-[#06101e] p-3 font-mono text-[11px] text-sky-100 sm:grid-cols-4">
             <div>
