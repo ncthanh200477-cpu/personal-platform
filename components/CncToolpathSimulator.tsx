@@ -8,6 +8,7 @@ import {
 
 type MachineMode = CncToolpathSample['machine'];
 type MoveKind = 'rapid' | 'linear' | 'arc-cw' | 'arc-ccw' | 'cycle' | 'modal';
+type Compensation = 'left' | 'right' | null;
 
 interface Position {
   x: number;
@@ -31,12 +32,21 @@ interface MotionBlock {
   code: string;
   start: Position;
   end: Position;
+  pathStart: Position;
+  pathEnd: Position;
   kind: MoveKind;
   radius: number | null;
   feed: number | null;
   spindle: number | null;
   distance: number;
   segments: MotionSegment[] | null;
+  dwellMs: number;
+  dwellPosition: Position | null;
+  dwellProgress: number;
+  tool: string | null;
+  toolDiameter: number;
+  coolant: boolean;
+  compensation: Compensation;
 }
 
 interface ArcGeometry {
@@ -44,6 +54,20 @@ interface ArcGeometry {
   radius: number;
   startAngle: number;
   sweep: number;
+}
+
+interface ProgramTransform {
+  rotationCenter: { x: number; y: number };
+  rotationDegrees: number;
+  scaleCenter: { x: number; y: number };
+  scaleX: number;
+  scaleY: number;
+}
+
+interface ExecutableLine {
+  source: string;
+  lineIndex: number;
+  transform: ProgramTransform | null;
 }
 
 const origin: Position = { x: 0, y: 0, z: 0 };
@@ -64,10 +88,7 @@ function projectPosition(position: Position, machine: MachineMode): PlotPoint {
     return { u: position.z, v: position.x / 2 };
   }
 
-  return {
-    u: position.x - position.y * 0.45,
-    v: position.z + position.y * 0.35,
-  };
+  return { u: position.x, v: position.y };
 }
 
 function readWord(line: string, letter: string): number | null {
@@ -86,17 +107,164 @@ function distanceBetween(first: Position, second: Position) {
   );
 }
 
-function parseProgram(lines: string[]): MotionBlock[] {
+function cleanCode(line: string) {
+  return line.replace(/\([^)]*\)/g, '').replace(/;.*$/, '').trim();
+}
+
+function snapshotTransform(transform: ProgramTransform): ProgramTransform {
+  return {
+    rotationCenter: { ...transform.rotationCenter },
+    rotationDegrees: transform.rotationDegrees,
+    scaleCenter: { ...transform.scaleCenter },
+    scaleX: transform.scaleX,
+    scaleY: transform.scaleY,
+  };
+}
+
+function transformPoint(x: number, y: number, transform: ProgramTransform) {
+  const scaledX = transform.scaleCenter.x + (x - transform.scaleCenter.x) * transform.scaleX;
+  const scaledY = transform.scaleCenter.y + (y - transform.scaleCenter.y) * transform.scaleY;
+  const radians = (transform.rotationDegrees * Math.PI) / 180;
+  const relativeX = scaledX - transform.rotationCenter.x;
+  const relativeY = scaledY - transform.rotationCenter.y;
+
+  return {
+    x: transform.rotationCenter.x + relativeX * Math.cos(radians) - relativeY * Math.sin(radians),
+    y: transform.rotationCenter.y + relativeX * Math.sin(radians) + relativeY * Math.cos(radians),
+  };
+}
+
+function expandSubprogramCalls(lines: string[]): ExecutableLine[] {
+  const mainProgramId = lines
+    .map((line) => cleanCode(line).match(/^O(\d+)/i)?.[1])
+    .find(Boolean);
+  const subprograms = new Map<string, ExecutableLine[]>();
+  const subprogramLineIndexes = new Set<number>();
+
+  for (let index = 0; index < lines.length; index += 1) {
+    const programId = cleanCode(lines[index]).match(/^O(\d+)/i)?.[1];
+    if (!programId || programId === mainProgramId) continue;
+
+    const programLines: ExecutableLine[] = [];
+    subprogramLineIndexes.add(index);
+    for (let bodyIndex = index + 1; bodyIndex < lines.length; bodyIndex += 1) {
+      const code = cleanCode(lines[bodyIndex]);
+      if (/^M99\b/i.test(code)) {
+        subprogramLineIndexes.add(bodyIndex);
+        programLines.push({ source: lines[bodyIndex], lineIndex: bodyIndex, transform: null });
+        index = bodyIndex;
+        break;
+      }
+      if (/^O\d+/i.test(code)) break;
+      subprogramLineIndexes.add(bodyIndex);
+      programLines.push({ source: lines[bodyIndex], lineIndex: bodyIndex, transform: null });
+    }
+    subprograms.set(programId.padStart(4, '0'), programLines);
+  }
+
+  const transform: ProgramTransform = {
+    rotationCenter: { x: 0, y: 0 },
+    rotationDegrees: 0,
+    scaleCenter: { x: 0, y: 0 },
+    scaleX: 1,
+    scaleY: 1,
+  };
+  const expanded: ExecutableLine[] = [];
+
+  lines.forEach((source, lineIndex) => {
+    if (subprogramLineIndexes.has(lineIndex)) return;
+    const code = cleanCode(source);
+    const gCodes = [...code.matchAll(/\bG(\d+(?:\.\d+)?)/gi)].map((match) => Number(match[1]));
+
+    if (gCodes.includes(68)) {
+      transform.rotationCenter = {
+        x: readWord(code, 'X') ?? transform.rotationCenter.x,
+        y: readWord(code, 'Y') ?? transform.rotationCenter.y,
+      };
+      transform.rotationDegrees = readWord(code, 'R') ?? 0;
+    }
+    if (gCodes.includes(69)) transform.rotationDegrees = 0;
+    if (gCodes.includes(51)) {
+      transform.scaleCenter = {
+        x: readWord(code, 'X') ?? transform.scaleCenter.x,
+        y: readWord(code, 'Y') ?? transform.scaleCenter.y,
+      };
+      const scale = readWord(code, 'P') ?? 1;
+      transform.scaleX = scale;
+      transform.scaleY = scale;
+    }
+    if (gCodes.includes(50)) {
+      transform.scaleX = 1;
+      transform.scaleY = 1;
+    }
+
+    expanded.push({ source, lineIndex, transform: null });
+    const programCall = code.match(/\bM98\s+P(\d+)/i);
+    if (!programCall) return;
+
+    const programNumber = programCall[1];
+    const repeatCount = programNumber.length > 4 ? Number(programNumber.slice(0, -4)) : 1;
+    const subprogramId = programNumber.slice(-4).padStart(4, '0');
+    const subprogram = subprograms.get(subprogramId);
+    if (!subprogram) return;
+
+    for (let repeat = 0; repeat < Math.min(20, Math.max(1, repeatCount)); repeat += 1) {
+      for (const subprogramLine of subprogram) {
+        expanded.push({
+          ...subprogramLine,
+          transform: snapshotTransform(transform),
+        });
+      }
+    }
+  });
+
+  return expanded;
+}
+
+function getLatheProfile(lines: string[], startN: number, endN: number) {
+  const points: { position: Position; kind: 'rapid' | 'linear' }[] = [];
+  const position = { ...origin };
+  let absolute = true;
+
+  for (const line of lines) {
+    const code = cleanCode(line);
+    const blockNumber = readWord(code, 'N');
+    if (blockNumber === null || blockNumber < startN || blockNumber > endN) continue;
+    const gCodes = [...code.matchAll(/\bG(\d+(?:\.\d+)?)/gi)].map((match) => Number(match[1]));
+    if (gCodes.includes(90)) absolute = true;
+    if (gCodes.includes(91)) absolute = false;
+    const x = readWord(code, 'X');
+    const z = readWord(code, 'Z');
+    if (x !== null) position.x = absolute ? x : position.x + x;
+    if (z !== null) position.z = absolute ? z : position.z + z;
+    points.push({
+      position: { ...position },
+      kind: gCodes.includes(0) ? 'rapid' : 'linear',
+    });
+  }
+
+  return points;
+}
+
+function parseProgram(lines: string[], machine: MachineMode): MotionBlock[] {
+  const executableLines = expandSubprogramCalls(lines);
   let position = { ...origin };
   let absolute = true;
   let modalMotion: MoveKind = 'rapid';
   let returnToInitial = true;
+  let compensation: Compensation = null;
+  let tool = 'T0202';
+  let coolant = false;
+  let roughStep = 2;
+  let roughRetract = 1;
+  let compensatedPosition: Position | null = null;
   let feed: number | null = null;
   let spindle: number | null = null;
   const blocks: MotionBlock[] = [];
 
-  lines.forEach((sourceLine, lineIndex) => {
-    const code = sourceLine.replace(/\([^)]*\)/g, '').replace(/;.*$/, '').trim();
+  executableLines.forEach((executableLine) => {
+    const { source: sourceLine, lineIndex, transform } = executableLine;
+    const code = cleanCode(sourceLine);
     if (!code) return;
 
     const gCodes = [...code.matchAll(/\bG(\d+(?:\.\d+)?)/gi)].map((match) => Number(match[1]));
@@ -108,11 +276,22 @@ function parseProgram(lines: string[]): MotionBlock[] {
     if (gCodes.includes(3)) modalMotion = 'arc-ccw';
     if (gCodes.includes(98)) returnToInitial = true;
     if (gCodes.includes(99)) returnToInitial = false;
+    if (gCodes.includes(41)) compensation = 'left';
+    if (gCodes.includes(42)) compensation = 'right';
+    if (gCodes.includes(40)) compensation = null;
+    if (gCodes.includes(73) && readWord(code, 'P') === null) {
+      roughStep = Math.max(0.1, Math.abs(readWord(code, 'U') ?? roughStep));
+      roughRetract = Math.max(0, Math.abs(readWord(code, 'R') ?? roughRetract));
+    }
 
     const nextFeed = readWord(code, 'F');
     const nextSpindle = readWord(code, 'S');
     if (nextFeed !== null) feed = nextFeed;
-    if (nextSpindle !== null) spindle = nextSpindle;
+    if (nextSpindle !== null && !gCodes.includes(92)) spindle = nextSpindle;
+    if (/\bM0?8\b/i.test(code)) coolant = true;
+    if (/\bM0?9\b/i.test(code)) coolant = false;
+    const toolMatch = code.match(/\bT(\d{2,4})\b/i);
+    if (toolMatch) tool = `T${toolMatch[1]}`;
 
     const axes = {
       x: readWord(code, 'X'),
@@ -130,14 +309,94 @@ function parseProgram(lines: string[]): MotionBlock[] {
         end[axis] = absolute ? value : end[axis] + value;
       }
     }
+    if (transform && machine === 'mill' && absolute && (axes.x !== null || axes.y !== null)) {
+      const transformed = transformPoint(end.x, end.y, transform);
+      if (axes.x !== null) end.x = transformed.x;
+      if (axes.y !== null) end.y = transformed.y;
+    }
 
     const isCycle = gCodes.some((gCode) =>
       [72, 73, 77, 78, 81, 82, 83, 84, 74].includes(gCode)
     );
     const kind = isCycle ? 'cycle' : hasAxis ? modalMotion : 'modal';
     let segments: MotionSegment[] | null = null;
+    let dwellMs = 0;
+    let dwellPosition: Position | null = null;
+    let dwellDistance = 0;
+    const profileStart = readWord(code, 'P');
+    const profileEnd = readWord(code, 'Q');
+    const profile =
+      profileStart !== null && profileEnd !== null
+        ? getLatheProfile(lines, profileStart, profileEnd)
+        : [];
 
-    if (gCodes.includes(83) && axes.z !== null) {
+    if (gCodes.includes(73) && profile.length > 1 && profileStart !== null) {
+      segments = [];
+      const maximumX = Math.max(...profile.map((point) => point.position.x));
+      const passes = Math.min(
+        12,
+        Math.max(1, Math.ceil(Math.max(0, start.x - maximumX) / roughStep) + 1)
+      );
+      let cursor = { ...start };
+      const addSegment = (next: Position, segmentKind: MotionSegment['kind']) => {
+        if (distanceBetween(cursor, next) > 0.001) {
+          segments?.push({ start: { ...cursor }, end: { ...next }, kind: segmentKind });
+        }
+        cursor = next;
+      };
+
+      for (let pass = 0; pass < passes; pass += 1) {
+        const radialAllowance = Math.max(0, start.x - maximumX - pass * roughStep);
+        const firstPoint = {
+          ...profile[0].position,
+          x: profile[0].position.x + radialAllowance,
+        };
+        addSegment(firstPoint, 'rapid');
+        for (const profilePoint of profile.slice(1)) {
+          addSegment(
+            { ...profilePoint.position, x: profilePoint.position.x + radialAllowance },
+            profilePoint.kind
+          );
+        }
+        if (pass < passes - 1) {
+          addSegment(
+            { x: firstPoint.x + roughRetract, y: cursor.y, z: cursor.z + roughRetract },
+            'rapid'
+          );
+        }
+      }
+      end = { ...cursor };
+    } else if (gCodes.includes(72) && profile.length > 1) {
+      segments = [];
+      let cursor = { ...start };
+      for (const profilePoint of profile) {
+        if (distanceBetween(cursor, profilePoint.position) > 0.001) {
+          segments.push({
+            start: { ...cursor },
+            end: { ...profilePoint.position },
+            kind: profilePoint.kind,
+          });
+        }
+        cursor = { ...profilePoint.position };
+      }
+      end = { ...cursor };
+    } else if (gCodes.includes(78) && axes.x !== null && axes.z !== null) {
+      segments = [];
+      let cursor = { ...start };
+      const radialDepth = Math.abs(start.x - end.x);
+      const passCount = 6;
+      for (let pass = 1; pass <= passCount; pass += 1) {
+        const x = start.x + (end.x - start.x) * (pass / passCount);
+        const entry = { ...cursor, x: x + 0.25, z: start.z };
+        const cut = { ...entry, x, z: end.z };
+        const retract = { ...cut, x: x + Math.max(0.25, radialDepth / passCount), z: start.z };
+        segments.push({ start: { ...cursor }, end: entry, kind: 'rapid' });
+        segments.push({ start: { ...entry }, end: cut, kind: 'linear' });
+        segments.push({ start: { ...cut }, end: retract, kind: 'rapid' });
+        cursor = retract;
+      }
+      end = { ...cursor };
+    } else if ([81, 82, 83].some((cycle) => gCodes.includes(cycle)) && axes.z !== null) {
       segments = [];
       let cursor = { ...start };
       const addSegment = (next: Position, segmentKind: MotionSegment['kind']) => {
@@ -158,12 +417,22 @@ function parseProgram(lines: string[]): MotionBlock[] {
       addSegment(atHole, 'rapid');
       addSegment({ ...atHole, z: rPlane }, 'rapid');
 
-      let reachedDepth = rPlane;
-      while (reachedDepth > target.z) {
-        reachedDepth = Math.max(target.z, reachedDepth - peck);
-        addSegment({ ...cursor, z: reachedDepth }, 'linear');
-        if (reachedDepth > target.z) {
-          addSegment({ ...cursor, z: rPlane }, 'rapid');
+      if (gCodes.includes(83)) {
+        let reachedDepth = rPlane;
+        while (reachedDepth > target.z) {
+          reachedDepth = Math.max(target.z, reachedDepth - peck);
+          addSegment({ ...cursor, z: reachedDepth }, 'linear');
+          if (reachedDepth > target.z) addSegment({ ...cursor, z: rPlane }, 'rapid');
+        }
+      } else {
+        addSegment({ ...cursor, z: target.z }, 'linear');
+        if (gCodes.includes(82)) {
+          dwellPosition = { ...cursor };
+          dwellDistance = segments.reduce(
+            (total, segment) => total + distanceBetween(segment.start, segment.end),
+            0
+          );
+          dwellMs = Math.max(0, readWord(code, 'P') ?? 0);
         }
       }
 
@@ -174,18 +443,53 @@ function parseProgram(lines: string[]): MotionBlock[] {
     const distance = segments
       ? segments.reduce((total, segment) => total + distanceBetween(segment.start, segment.end), 0)
       : distanceBetween(start, end);
+    const dwellProgress = distance > 0 ? dwellDistance / distance : 0;
+    let pathStart = { ...start };
+    let pathEnd = { ...end };
+    if (machine === 'mill' && compensation && hasAxis && !segments && kind !== 'rapid') {
+      const dx = end.x - start.x;
+      const dy = end.y - start.y;
+      const length = Math.hypot(dx, dy);
+      if (length > 0.001) {
+        const side = compensation === 'left' ? 1 : -1;
+        const offsetX = (-dy / length) * 2.5 * side;
+        const offsetY = (dx / length) * 2.5 * side;
+        pathStart = compensatedPosition ?? {
+          ...start,
+          x: start.x + offsetX,
+          y: start.y + offsetY,
+        };
+        pathEnd = {
+          ...end,
+          x: end.x + offsetX,
+          y: end.y + offsetY,
+        };
+        compensatedPosition = { ...pathEnd };
+      }
+    } else if (gCodes.includes(40)) {
+      compensatedPosition = null;
+    }
 
     blocks.push({
       lineIndex,
       code,
       start,
       end,
+      pathStart,
+      pathEnd,
       kind,
       radius: readWord(code, 'R'),
       feed,
       spindle,
       distance,
       segments,
+      dwellMs,
+      dwellPosition,
+      dwellProgress,
+      tool,
+      toolDiameter: 5,
+      coolant,
+      compensation,
     });
     position = end;
   });
@@ -196,8 +500,8 @@ function parseProgram(lines: string[]): MotionBlock[] {
 function createArc(block: MotionBlock, machine: MachineMode): ArcGeometry | null {
   if (block.kind !== 'arc-cw' && block.kind !== 'arc-ccw') return null;
 
-  const start = projectPosition(block.start, machine);
-  const end = projectPosition(block.end, machine);
+  const start = projectPosition(block.pathStart, machine);
+  const end = projectPosition(block.pathEnd, machine);
   const dx = end.u - start.u;
   const dy = end.v - start.v;
   const chord = Math.hypot(dx, dy);
@@ -249,9 +553,9 @@ function positionAt(block: MotionBlock, progress: number, machine: MachineMode):
   const arc = createArc(block, machine);
   if (!arc) {
     return {
-      x: block.start.x + (block.end.x - block.start.x) * progress,
-      y: block.start.y + (block.end.y - block.start.y) * progress,
-      z: block.start.z + (block.end.z - block.start.z) * progress,
+      x: block.pathStart.x + (block.pathEnd.x - block.pathStart.x) * progress,
+      y: block.pathStart.y + (block.pathEnd.y - block.pathStart.y) * progress,
+      z: block.pathStart.z + (block.pathEnd.z - block.pathStart.z) * progress,
     };
   }
 
@@ -264,12 +568,12 @@ function positionAt(block: MotionBlock, progress: number, machine: MachineMode):
   if (machine === 'lathe') {
     return {
       x: point.v * 2,
-      y: block.start.y + (block.end.y - block.start.y) * progress,
+      y: block.pathStart.y + (block.pathEnd.y - block.pathStart.y) * progress,
       z: point.u,
     };
   }
 
-  const y = block.start.y + (block.end.y - block.start.y) * progress;
+  const y = block.pathStart.y + (block.pathEnd.y - block.pathStart.y) * progress;
   return {
     x: point.u + y * 0.45,
     y,
@@ -333,24 +637,62 @@ function formatCoordinate(value: number) {
   return Number.isFinite(value) ? value.toFixed(2) : '0.00';
 }
 
+function explainCode(code: string) {
+  const explanations: [RegExp, string][] = [
+    [/\bG00\b/i, 'G00: định vị nhanh, không cắt gọt.'],
+    [/\bG01\b/i, 'G01: nội suy đường thẳng theo lượng chạy dao F.'],
+    [/\bG02\b/i, 'G02: nội suy cung tròn theo chiều kim đồng hồ.'],
+    [/\bG03\b/i, 'G03: nội suy cung tròn ngược chiều kim đồng hồ.'],
+    [/\bC-?(?:\d+(?:\.\d*)?|\.\d+)/i, 'C: thông số vát cạnh tại góc chuyển tiếp; biên dạng vát trong mô hình được giản lược.'],
+    [/\bG73\b/i, 'G73: chu trình tiện thô; mô phỏng các lớp bóc phôi minh họa.'],
+    [/\bG72\b/i, 'G72: chu trình tiện tinh theo biên dạng P–Q.'],
+    [/\bG78\b/i, 'G78: chu trình tiện ren; các lượt vào/thoát dao chỉ là mô phỏng.'],
+    [/\bG81\b/i, 'G81: khoan lỗ; G98/G99 quyết định mặt phẳng hồi dao.'],
+    [/\bG82\b/i, 'G82: khoan có dừng đáy; P hiển thị thời gian dừng tính bằng ms.'],
+    [/\bG83\b/i, 'G83: khoan nhấp; Q điều chỉnh bước peck minh họa.'],
+    [/\bG98\b/i, 'G98: chu trình khoan hồi về cao độ ban đầu.'],
+    [/\bG99\b/i, 'G99: chu trình khoan hồi về mặt phẳng R.'],
+    [/\bG41\b/i, 'G41: bù bán kính dao bên trái đường chạy; minh họa bằng bán kính mặc định 2.5 mm.'],
+    [/\bG42\b/i, 'G42: bù bán kính dao bên phải đường chạy; minh họa bằng bán kính mặc định 2.5 mm.'],
+    [/\bG40\b/i, 'G40: hủy bù bán kính dao.'],
+    [/\bG68\b/i, 'G68: xoay hệ tọa độ quanh tâm X/Y theo góc R khi gọi chương trình con.'],
+    [/\bG51\b/i, 'G51: co/đối xứng tọa độ quanh tâm X/Y theo hệ số P.'],
+    [/\bM98\b/i, 'M98: gọi chương trình con Oxxxx; các block con được mô phỏng tại vị trí lệnh gọi.'],
+    [/\bM99\b/i, 'M99: kết thúc chương trình con và trở về chương trình gọi.'],
+    [/\bM0?8\b/i, 'M08: bật dung dịch tưới nguội.'],
+    [/\bM0?9\b/i, 'M09: tắt dung dịch tưới nguội.'],
+    [/\bT\d{2,4}\b/i, 'Txxxx: gọi vị trí dao và offset tương ứng.'],
+    [/\bG90\b/i, 'G90: lập trình tọa độ tuyệt đối.'],
+    [/\bG91\b/i, 'G91: lập trình tọa độ tương đối.'],
+  ];
+  const found = explanations.filter(([pattern]) => pattern.test(code)).map(([, text]) => text);
+  return found.length ? found.join(' ') : 'Block trạng thái hoặc lệnh phụ trợ; không tạo chuyển động hình học.';
+}
+
 function SvgToolpath({
   blocks,
   machine,
   completedCount,
   activeIndex,
   currentPosition,
+  toolName,
+  toolDiameter,
 }: {
   blocks: MotionBlock[];
   machine: MachineMode;
   completedCount: number;
   activeIndex: number | null;
   currentPosition: Position;
+  toolName: string;
+  toolDiameter: number;
 }) {
   const stockCorners = getStockCorners(blocks, machine);
   const plotValues = [
     ...blocks.flatMap((block) => [
       projectPosition(block.start, machine),
       projectPosition(block.end, machine),
+      projectPosition(block.pathStart, machine),
+      projectPosition(block.pathEnd, machine),
     ]),
     ...stockCorners.map((position) => projectPosition(position, machine)),
     projectPosition(origin, machine),
@@ -376,10 +718,12 @@ function SvgToolpath({
   const originPoint = toSvg(origin);
   const toolPoint = toSvg(currentPosition);
   const activeBlock = activeIndex === null ? null : blocks[activeIndex];
+  const stockStart = stockCorners[0];
+  const stockEnd = stockCorners[stockCorners.length - 1];
 
   const blockPath = (block: MotionBlock) => {
-    const start = toSvg(block.start);
-    const end = toSvg(block.end);
+    const start = toSvg(block.pathStart);
+    const end = toSvg(block.pathEnd);
     if (block.kind === 'arc-cw' || block.kind === 'arc-ccw') {
       const arc = createArc(block, machine);
       if (arc) {
@@ -391,6 +735,19 @@ function SvgToolpath({
     }
     return `M ${start.x} ${start.y} L ${end.x} ${end.y}`;
   };
+  const contourVertices =
+    machine === 'mill'
+      ? blocks.reduce<Position[]>((vertices, block) => {
+          if (!block.compensation || block.distance < 0.001) return vertices;
+          for (const point of [block.start, block.end]) {
+            const alreadyIncluded = vertices.some(
+              (vertex) => Math.abs(vertex.x - point.x) < 0.01 && Math.abs(vertex.y - point.y) < 0.01
+            );
+            if (!alreadyIncluded && vertices.length < 4) vertices.push(point);
+          }
+          return vertices;
+        }, [])
+      : [];
 
   return (
     <svg
@@ -419,6 +776,18 @@ function SvgToolpath({
       <text x="18" y="26" fill="#a5f3fc" fontSize="12" fontFamily="monospace">
         PHÔI BAN ĐẦU · W
       </text>
+      {machine === 'lathe' && (
+        <line
+          x1={toSvg({ x: 0, y: 0, z: stockStart.z }).x}
+          y1={toSvg({ x: 0, y: 0, z: stockStart.z }).y}
+          x2={toSvg({ x: 0, y: 0, z: stockEnd.z }).x}
+          y2={toSvg({ x: 0, y: 0, z: stockEnd.z }).y}
+          stroke="#cbd5e1"
+          strokeWidth="1"
+          strokeDasharray="5 5"
+          opacity="0.8"
+        />
+      )}
 
       <line
         x1={originPoint.x}
@@ -443,10 +812,10 @@ function SvgToolpath({
         {machine === 'lathe' ? 'Z' : 'X'}
       </text>
       <text x={originPoint.x + 4} y={Math.max(30, originPoint.y - 78)} fill="#bae6fd" fontSize="11">
-        {machine === 'lathe' ? 'X' : 'Z'}
+        {machine === 'lathe' ? 'X' : 'Y'}
       </text>
-      {machine === 'mill' && (
-        <text x="18" y="44" fill="#bae6fd" fontSize="10">Y được chiếu xiên · Z theo chiều sâu</text>
+      {machine === 'lathe' && (
+        <text x="18" y="44" fill="#cbd5e1" fontSize="10">ĐƯỜNG TÂM TRỤC Z</text>
       )}
 
       {blocks.map((block, index) => {
@@ -462,6 +831,8 @@ function SvgToolpath({
         const opacity =
           index === activeIndex || index < completedCount ? 0.95 : 0.32;
 
+        const originalStart = toSvg(block.start);
+        const originalEnd = toSvg(block.end);
         if (block.segments?.length) {
           return (
             <g key={`${block.lineIndex}-${block.code}`} opacity={opacity}>
@@ -486,26 +857,62 @@ function SvgToolpath({
         }
 
         return (
-          <path
-            key={`${block.lineIndex}-${block.code}`}
-            d={blockPath(block)}
-            fill="none"
-            stroke={color}
-            strokeWidth={index === activeIndex ? 3.5 : 2}
-            strokeDasharray={block.kind === 'rapid' ? '7 6' : undefined}
-            strokeLinecap="round"
-            opacity={opacity}
-          />
+          <g key={`${block.lineIndex}-${index}`} opacity={opacity}>
+            {machine === 'mill' && block.compensation && (
+              <path
+                d={`M ${originalStart.x} ${originalStart.y} L ${originalEnd.x} ${originalEnd.y}`}
+                fill="none"
+                stroke="#94a3b8"
+                strokeWidth="1"
+                strokeDasharray="3 5"
+                opacity="0.55"
+              />
+            )}
+            <path
+              d={blockPath(block)}
+              fill="none"
+              stroke={color}
+              strokeWidth={index === activeIndex ? 3.5 : 2}
+              strokeDasharray={block.kind === 'rapid' ? '7 6' : undefined}
+              strokeLinecap="round"
+            />
+          </g>
+        );
+      })}
+
+      {contourVertices.map((position, index) => {
+        const point = toSvg(position);
+        return (
+          <g key={`contour-point-${index}`}>
+            <circle cx={point.x} cy={point.y} r="3" fill="#cbd5e1" />
+            <text x={point.x + 5} y={point.y - 5} fill="#e2e8f0" fontSize="9" fontFamily="monospace">
+              P{index + 1}
+            </text>
+          </g>
         );
       })}
 
       <circle cx={toolPoint.x} cy={toolPoint.y} r="12" fill="#f59e0b" fillOpacity="0.24" />
+      {machine === 'mill' && (
+        <circle
+          cx={toolPoint.x}
+          cy={toolPoint.y}
+          r={Math.max(5, (toolDiameter / 2) * scale)}
+          fill="#fbbf24"
+          fillOpacity="0.12"
+          stroke="#fbbf24"
+          strokeWidth="1.5"
+        />
+      )}
       <path
         d={`M ${toolPoint.x - 8} ${toolPoint.y - 9} L ${toolPoint.x + 10} ${toolPoint.y} L ${toolPoint.x - 8} ${toolPoint.y + 9} Z`}
         fill="#fbbf24"
         stroke="#fff7ed"
         strokeWidth="1.5"
       />
+      <text x={toolPoint.x + 13} y={toolPoint.y - 11} fill="#fde68a" fontSize="10" fontFamily="monospace">
+        {toolName}
+      </text>
       {activeBlock && (
         <text x="18" y={viewHeight - 18} fill="#e2e8f0" fontSize="11" fontFamily="monospace">
           N{activeBlock.lineIndex + 1} · {activeBlock.code}
@@ -527,21 +934,57 @@ export default function CncToolpathSimulator() {
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const [blockProgress, setBlockProgress] = useState(0);
   const blockProgressRef = useRef(0);
-  const blocks = useMemo(() => parseProgram(codeLines), [codeLines]);
-  const activeBlock = activeIndex === null ? null : blocks[activeIndex] ?? null;
+  const blocks = useMemo(() => parseProgram(codeLines, machine), [codeLines, machine]);
+  const activeBlockIndex =
+    activeIndex ?? (isPlaying && completedCount < blocks.length ? completedCount : null);
+  const activeBlock =
+    activeBlockIndex === null ? null : blocks[activeBlockIndex] ?? null;
+  const activeMoveDuration = activeBlock
+    ? Math.max(300, Math.min(1800, activeBlock.distance * 12)) / speed
+    : 0;
+  const activeBlockDuration = activeMoveDuration + (activeBlock?.dwellMs ?? 0);
+  const elapsedBlockTime = blockProgress * activeBlockDuration;
+  const dwellStartTime = activeMoveDuration * (activeBlock?.dwellProgress ?? 1);
+  const dwellEndTime = dwellStartTime + (activeBlock?.dwellMs ?? 0);
+  let movementProgress = blockProgress;
+  if (activeBlock && activeMoveDuration > 0) {
+    if (activeBlock.dwellMs > 0 && elapsedBlockTime >= dwellStartTime && elapsedBlockTime < dwellEndTime) {
+      movementProgress = activeBlock.dwellProgress;
+    } else if (activeBlock.dwellMs > 0 && elapsedBlockTime >= dwellEndTime) {
+      const afterDwellDuration = Math.max(1, activeMoveDuration - dwellStartTime);
+      movementProgress =
+        activeBlock.dwellProgress +
+        ((elapsedBlockTime - dwellEndTime) / afterDwellDuration) * (1 - activeBlock.dwellProgress);
+    } else {
+      movementProgress = Math.min(1, (elapsedBlockTime / activeMoveDuration) * (activeBlock.dwellProgress || 1));
+    }
+  }
+  const dwellRemaining = activeBlock && activeBlock.dwellMs > 0
+    ? Math.max(0, Math.ceil(activeBlock.dwellMs - Math.max(0, elapsedBlockTime - dwellStartTime)))
+    : 0;
+  const dwellStarted = Boolean(activeBlock?.dwellMs && elapsedBlockTime >= dwellStartTime);
   const currentPosition = activeBlock
-    ? positionAt(activeBlock, blockProgress, machine)
+    ? dwellStarted && elapsedBlockTime < dwellEndTime && activeBlock.dwellPosition
+      ? activeBlock.dwellPosition
+      : positionAt(activeBlock, Math.min(1, movementProgress), machine)
     : completedCount > 0
-      ? blocks[Math.min(completedCount - 1, blocks.length - 1)]?.end ?? origin
+      ? blocks[Math.min(completedCount - 1, blocks.length - 1)]?.pathEnd ?? origin
       : origin;
   const remainingDistance = activeBlock
-    ? activeBlock.distance * (1 - blockProgress)
+    ? activeBlock.distance * (1 - movementProgress)
     : 0;
   const statusBlock =
     activeBlock ??
     (completedCount > 0
       ? blocks[Math.min(completedCount - 1, blocks.length - 1)]
-      : blocks.find((block) => block.spindle !== null || block.feed !== null) ?? null);
+      : blocks.find(
+          (block) =>
+            block.spindle !== null ||
+            block.feed !== null ||
+            /\bT\d{2,4}\b/i.test(block.code)
+        ) ?? null);
+  const displayTool = statusBlock?.tool ?? 'T0202';
+  const toolDiameter = statusBlock?.toolDiameter ?? 5;
   const isComplete = completedCount >= blocks.length && blocks.length > 0;
 
   const stopSimulation = () => {
@@ -559,7 +1002,7 @@ export default function CncToolpathSimulator() {
     if (!block) return;
 
     const initialProgress = blockProgressRef.current;
-    const fullDuration = Math.max(300, Math.min(1800, block.distance * 12)) / speed;
+    const fullDuration = Math.max(300, Math.min(1800, block.distance * 12)) / speed + block.dwellMs;
     const remainingDuration = Math.max(1, fullDuration * (1 - initialProgress));
     const startedAt = performance.now();
     let frameId = 0;
@@ -594,6 +1037,10 @@ export default function CncToolpathSimulator() {
     setMachine(sample.machine);
     setCodeLines([...sample.lines]);
   };
+  const visibleSamples = cncToolpathSamples.filter((sample) => sample.machine === machine);
+  const currentExplanation = activeBlock
+    ? explainCode(activeBlock.code)
+    : 'Chọn Play hoặc SBL để xem giải thích block đang chạy.';
 
   const updateLine = (lineIndex: number, value: string) => {
     stopSimulation();
@@ -607,17 +1054,20 @@ export default function CncToolpathSimulator() {
 
   const togglePlay = () => {
     if (isPlaying) {
+      if (activeIndex === null && completedCount < blocks.length) {
+        setActiveIndex(completedCount);
+      }
       setIsPlaying(false);
       return;
     }
-    if (isComplete) return;
+    if (isComplete || blocks.length === 0) return;
     setPlaybackMode('auto');
     if (activeIndex === null) setActiveIndex(completedCount);
     setIsPlaying(true);
   };
 
   const runSingleBlock = () => {
-    if (isPlaying || isComplete) return;
+    if (isPlaying || isComplete || blocks.length === 0) return;
     setPlaybackMode('single');
     if (activeIndex === null) setActiveIndex(completedCount);
     setIsPlaying(true);
@@ -630,10 +1080,10 @@ export default function CncToolpathSimulator() {
           INTERACTIVE CNC SIMULATOR
         </p>
         <h2 className="mt-2 text-2xl font-bold text-slate-900 dark:text-white sm:text-3xl">
-          Trình Mô Phỏng Đường Chạy Dao G-Code
+          Trình Mô Phỏng Chuyển Động G-Code 2D/3D (Tiện & Phay CNC Fanuc 21M)
         </h2>
         <p className="mt-2 max-w-3xl text-sm leading-relaxed text-slate-600 dark:text-slate-400">
-          Chọn chương trình mẫu hoặc sửa từng block; mô phỏng SVG theo các lệnh chuyển động được hỗ trợ.
+          Chuyển tức thì giữa tiện X–Z và phay X–Y–Z; chọn bài mẫu hoặc sửa từng block.
           Đây là mô phỏng học tập, không kết nối hoặc điều khiển máy CNC.
         </p>
       </div>
@@ -662,27 +1112,42 @@ export default function CncToolpathSimulator() {
               className="mt-1 min-h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm dark:border-slate-700 dark:bg-slate-950"
             >
               <option value="">Chương trình tùy chỉnh</option>
-              {cncToolpathSamples.map((sample) => (
+              {visibleSamples.map((sample) => (
                 <option key={sample.id} value={sample.id}>{sample.title}</option>
               ))}
             </select>
           </label>
 
-          <label className="mt-3 block text-xs font-semibold text-slate-700 dark:text-slate-200">
-            Dạng máy / mặt phẳng vẽ
-            <select
-              value={machine}
-              onChange={(event) => {
-                stopSimulation();
-                setMachine(event.target.value === 'mill' ? 'mill' : 'lathe');
-                setSampleId('');
-              }}
-              className="mt-1 min-h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm dark:border-slate-700 dark:bg-slate-950"
-            >
-              <option value="lathe">Tiện · mặt phẳng X/Z</option>
-              <option value="mill">Phay · chiếu trục X/Y/Z</option>
-            </select>
-          </label>
+          <div className="mt-3">
+            <p className="mb-1 text-xs font-semibold text-slate-700 dark:text-slate-200">
+              Machine Mode Switcher
+            </p>
+            <div className="grid grid-cols-2 gap-2" role="group" aria-label="Chế độ máy CNC">
+              {([
+                ['lathe', 'Máy tiện CNC', 'Mặt phẳng X–Z'],
+                ['mill', 'Máy phay CNC', 'Mặt phẳng X–Y–Z'],
+              ] as const).map(([mode, label, detail]) => (
+                <button
+                  key={mode}
+                  type="button"
+                  aria-pressed={machine === mode}
+                  onClick={() => {
+                    if (mode === machine) return;
+                    const sample = cncToolpathSamples.find((item) => item.machine === mode);
+                    if (sample) loadSample(sample.id);
+                  }}
+                  className={`min-h-12 rounded-lg border px-3 py-2 text-left transition ${
+                    machine === mode
+                      ? 'border-sky-500 bg-sky-50 text-sky-800 dark:bg-sky-400/10 dark:text-sky-200'
+                      : 'border-slate-300 text-slate-600 hover:border-sky-400 dark:border-slate-700 dark:text-slate-300'
+                  }`}
+                >
+                  <span className="block text-xs font-semibold">{label}</span>
+                  <span className="mt-0.5 block text-[10px] opacity-70">{detail}</span>
+                </button>
+              ))}
+            </div>
+          </div>
 
           <div className="mt-4 overflow-hidden rounded-xl border border-slate-700 bg-[#06101e]">
             <div className="flex items-center justify-between border-b border-slate-700 px-3 py-2">
@@ -717,9 +1182,11 @@ export default function CncToolpathSimulator() {
             </div>
             <div className="max-h-[440px] overflow-auto p-2">
               {codeLines.map((line, index) => {
-                const blockIndex = blocks.findIndex((block) => block.lineIndex === index);
-                const isActive = activeIndex !== null && blockIndex === activeIndex;
-                const isExecuted = blockIndex >= 0 && blockIndex < completedCount;
+                const isActive =
+                  activeBlockIndex !== null && blocks[activeBlockIndex]?.lineIndex === index;
+                const isExecuted = blocks.some(
+                  (block, blockIndex) => block.lineIndex === index && blockIndex < completedCount
+                );
                 return (
                   <div
                     key={`code-line-${index}`}
@@ -754,8 +1221,19 @@ export default function CncToolpathSimulator() {
           </div>
 
           <p className="mt-2 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
-            Sửa trực tiếp X/Y/Z/R/F trong từng block. G73/G72/G78 được minh họa rút gọn; G83 minh họa các nhịp peck, coi Q lớn hơn 100 là phần nghìn mm. Đường chạy là đường tâm dao, không áp dụng bù bán kính G41/G42 theo controller thực tế.
+            Sửa trực tiếp X/Y/Z/R/F trong từng block. G73/G72/G78 và G68/G51 là mô hình học tập, không thay thế controller. G83 Q lớn hơn 100 được quy đổi minh họa theo 0.001 mm; bù G41/G42 dùng bán kính dao mặc định 2.5 mm. PDF nguồn chưa có trong workspace để xác minh từng dòng.
           </p>
+          <div
+            className="mt-3 rounded-xl border border-amber-300/30 bg-amber-50/70 p-3 text-xs leading-relaxed text-amber-950 dark:bg-amber-400/5 dark:text-amber-100"
+            aria-live="polite"
+          >
+            <p className="font-semibold">
+              {activeBlock
+                ? `Đang chạy dòng ${activeBlock.lineIndex + 1}: ${activeBlock.code}`
+                : 'Giải thích lệnh'}
+            </p>
+            <p className="mt-1">{currentExplanation}</p>
+          </div>
         </article>
 
         <article className={cardClass}>
@@ -779,14 +1257,37 @@ export default function CncToolpathSimulator() {
             </span>
           </div>
 
-          <div className="mt-4">
+          <div className={`mt-4 ${machine === 'mill' ? 'grid grid-cols-[minmax(0,1fr)_72px] items-stretch gap-2' : ''}`}>
             <SvgToolpath
               blocks={blocks}
               machine={machine}
               completedCount={completedCount}
-              activeIndex={activeIndex}
+              activeIndex={activeBlockIndex}
               currentPosition={currentPosition}
+              toolName={displayTool}
+              toolDiameter={toolDiameter}
             />
+            {machine === 'mill' && (
+              <aside
+                className="flex flex-col items-center justify-between rounded-xl border border-slate-700 bg-[#06101e] px-2 py-3 text-center font-mono text-[10px] text-slate-300"
+                aria-label={`Cao độ trục Z hiện tại ${formatCoordinate(currentPosition.z)} mm`}
+              >
+                <span className="text-sky-300">Z +20</span>
+                <span className="relative my-2 flex min-h-32 w-3 flex-1 items-end overflow-hidden rounded-full bg-slate-800">
+                  <span
+                    className="w-full rounded-full bg-gradient-to-t from-sky-500 to-emerald-300"
+                    style={{
+                      height: `${Math.max(4, Math.min(100, ((20 - currentPosition.z) / 40) * 100))}%`,
+                    }}
+                  />
+                </span>
+                <span className="text-rose-300">Z −20</span>
+                <span className="mt-2 text-[9px] text-amber-200">
+                  {formatCoordinate(currentPosition.z)} mm
+                </span>
+                <span className="mt-2 text-[9px] text-slate-500">R dao 2.5</span>
+              </aside>
+            )}
           </div>
 
           <div className="mt-3 grid grid-cols-2 gap-2 rounded-xl border border-sky-900/70 bg-[#06101e] p-3 font-mono text-[11px] text-sky-100 sm:grid-cols-4">
@@ -814,6 +1315,24 @@ export default function CncToolpathSimulator() {
               <p className="text-[9px] uppercase text-slate-500">F · Feed</p>
               <p>{statusBlock?.feed ?? '---'}</p>
             </div>
+            <div>
+              <p className="text-[9px] uppercase text-slate-500">T · Tool</p>
+              <p>{statusBlock?.tool ?? 'T0202'}</p>
+            </div>
+            <div>
+              <p className="text-[9px] uppercase text-slate-500">Coolant</p>
+              <p className={statusBlock?.coolant ? 'text-emerald-300' : 'text-slate-400'}>
+                {statusBlock?.coolant ? 'M08 · ON' : 'M09 · OFF'}
+              </p>
+            </div>
+            <div>
+              <p className="text-[9px] uppercase text-slate-500">G82 · DWELL</p>
+              <p>
+                {activeBlock?.dwellMs
+                  ? `${dwellStarted ? dwellRemaining : activeBlock.dwellMs} ms`
+                  : '---'}
+              </p>
+            </div>
             <div className="col-span-2">
               <p className="text-[9px] uppercase text-slate-500">BLOCK / MODE</p>
               <p>
@@ -823,13 +1342,18 @@ export default function CncToolpathSimulator() {
           </div>
 
           <div className="mt-3 flex flex-wrap gap-2" aria-label="Điều khiển mô phỏng">
-            <button type="button" onClick={togglePlay} disabled={isComplete && !isPlaying} className={primaryButtonClass}>
+            <button
+              type="button"
+              onClick={togglePlay}
+              disabled={blocks.length === 0 || (isComplete && !isPlaying)}
+              className={primaryButtonClass}
+            >
               {isPlaying ? '⏸ Pause' : '▶ Play'}
             </button>
             <button
               type="button"
               onClick={runSingleBlock}
-              disabled={isPlaying || isComplete}
+              disabled={isPlaying || isComplete || blocks.length === 0}
               className={secondaryButtonClass}
               title="Mỗi lần nhấn chạy đúng một block"
             >
@@ -840,16 +1364,21 @@ export default function CncToolpathSimulator() {
             </button>
             <label className="ml-auto flex min-h-10 min-w-48 flex-1 items-center gap-3 rounded-lg border border-slate-300 px-3 text-xs text-slate-600 dark:border-slate-700 dark:text-slate-300 sm:max-w-64">
               <span className="shrink-0 font-mono">{speed.toFixed(1)}x</span>
-              <input
-                type="range"
-                min="0.5"
-                max="2"
-                step="0.1"
-                value={speed}
-                onChange={(event) => setSpeed(Number(event.target.value))}
-                aria-label="Tốc độ mô phỏng"
-                className="w-full accent-sky-500"
-              />
+              <span className="flex-1">
+                <input
+                  type="range"
+                  min="0.5"
+                  max="2"
+                  step="0.1"
+                  value={speed}
+                  onChange={(event) => setSpeed(Number(event.target.value))}
+                  aria-label="Tốc độ mô phỏng"
+                  className="w-full accent-sky-500"
+                />
+                <span className="flex justify-between font-mono text-[9px] text-slate-500">
+                  <span>0.5x</span><span>1x</span><span>2x</span>
+                </span>
+              </span>
             </label>
           </div>
 
@@ -857,6 +1386,11 @@ export default function CncToolpathSimulator() {
             <span className="inline-flex items-center gap-1.5"><i className="h-px w-5 border-t-2 border-dashed border-red-400" /> G00 · chạy nhanh</span>
             <span className="inline-flex items-center gap-1.5"><i className="h-0.5 w-5 bg-sky-400" /> G01 · cắt thẳng</span>
             <span className="inline-flex items-center gap-1.5"><i className="h-0.5 w-5 bg-green-400" /> G02/G03 · cung tròn</span>
+            {machine === 'mill' && (
+              <span className="inline-flex items-center gap-1.5">
+                <i className="h-px w-5 border-t border-dashed border-slate-400" /> Biên dạng gốc · G41/G42
+              </span>
+            )}
             <span className="inline-flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-amber-400" /> Mũi dao</span>
           </div>
         </article>
