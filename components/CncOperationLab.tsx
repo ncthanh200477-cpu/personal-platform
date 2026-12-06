@@ -15,6 +15,7 @@ import {
 } from '@/data/cnc-operation-lab';
 import MemberAccount from '@/components/MemberAccount';
 import LabMemberProgress, { useLabProgress } from '@/components/LabMemberProgress';
+import CncToolpathSimulator from '@/components/CncToolpathSimulator';
 
 type LabTab = 'turning' | 'lathe-operation' | 'milling' | 'mill-operation';
 
@@ -790,6 +791,8 @@ export default function CncOperationLab() {
           ) : null}
         </article>
       </section>
+
+      <CncToolpathSimulator />
     </div>
   );
 }
