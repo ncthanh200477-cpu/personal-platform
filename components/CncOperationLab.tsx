@@ -1,0 +1,795 @@
+'use client';
+
+import Link from 'next/link';
+import { useState } from 'react';
+import {
+  cncOperationExam,
+  holeCycles,
+  latheOperationSteps,
+  latheSyntax,
+  millingOperationSteps,
+  millingSyntax,
+  subprogramExamples,
+  turningCycles,
+  type CncOperationStep,
+} from '@/data/cnc-operation-lab';
+import MemberAccount from '@/components/MemberAccount';
+import LabMemberProgress, { useLabProgress } from '@/components/LabMemberProgress';
+
+type LabTab = 'turning' | 'lathe-operation' | 'milling' | 'mill-operation';
+
+const topicId = 'cnc-operation-fanuc-21m';
+const tabs: { id: LabTab; index: string; label: string; detail: string }[] = [
+  { id: 'turning', index: '01', label: 'Lập trình tiện', detail: 'Fanuc nhóm C' },
+  { id: 'lathe-operation', index: '02', label: 'Vận hành máy tiện', detail: 'Fanuc 21M / 0-T' },
+  { id: 'milling', index: '03', label: 'Lập trình phay', detail: 'Chu trình lỗ · Subprogram' },
+  { id: 'mill-operation', index: '04', label: 'Vận hành máy phay', detail: 'Checklist · Sát hạch' },
+];
+
+const cardClass =
+  'rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-[#0A192F] sm:p-6';
+
+const secondaryButtonClass =
+  'inline-flex min-h-10 items-center justify-center rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 transition hover:border-sky-500 hover:text-sky-700 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:text-slate-200 dark:hover:border-sky-400 dark:hover:text-sky-300';
+
+const primaryButtonClass =
+  'inline-flex min-h-11 items-center justify-center rounded-lg bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-sky-500 disabled:cursor-not-allowed disabled:opacity-50';
+
+function normalizeAnswer(value: string) {
+  return value
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, '')
+    .replace(/[,_+]/g, '');
+}
+
+function LatheSpeedSimulator() {
+  const [mode, setMode] = useState<'constant-surface' | 'fixed-rpm'>('constant-surface');
+  const [cuttingSpeed, setCuttingSpeed] = useState(180);
+  const [diameter, setDiameter] = useState(30);
+  const [maxRpm, setMaxRpm] = useState(2500);
+  const calculatedRpm =
+    diameter > 0 ? Math.round((1000 * cuttingSpeed) / (Math.PI * diameter)) : 0;
+  const limitedRpm = Math.min(calculatedRpm, maxRpm);
+
+  return (
+    <article className={cardClass}>
+      <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-sky-700 dark:text-sky-300">
+        INTERACTIVE · MÔ PHỎNG TỐC ĐỘ TRỤC CHÍNH
+      </p>
+      <h3 className="mt-1 text-xl font-bold text-slate-900 dark:text-white">
+        So sánh G96 và G97
+      </h3>
+      <p className="mt-1 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+        Mô phỏng phép tính để học tập; không gửi lệnh đến máy CNC.
+      </p>
+
+      <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-900/60 sm:p-5">
+          <svg
+            viewBox="0 0 420 190"
+            role="img"
+            aria-label="Sơ đồ tiện: phôi quay theo trục Z, dao tiếp cận theo trục X"
+            className="h-auto w-full"
+          >
+            <defs>
+              <marker id="lathe-arrow" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+                <path d="M0,0 L0,6 L7,3 z" fill="#38bdf8" />
+              </marker>
+            </defs>
+            <rect x="104" y="58" width="246" height="66" rx="8" fill="#0f2945" stroke="#38bdf8" strokeWidth="2" />
+            <path d="M118 91 H318" stroke="#67e8f9" strokeWidth="2" strokeDasharray="7 6" markerEnd="url(#lathe-arrow)" />
+            <path d="M72 154 H369" stroke="#38bdf8" strokeWidth="2" markerEnd="url(#lathe-arrow)" />
+            <path d="M72 154 V28" stroke="#38bdf8" strokeWidth="2" markerEnd="url(#lathe-arrow)" />
+            <path d="M269 153 L307 124 L333 142 Z" fill="#fbbf24" stroke="#f59e0b" strokeWidth="2" />
+            <path d="M286 136 L305 112" stroke="#fb7185" strokeWidth="3" markerEnd="url(#lathe-arrow)" />
+            <text x="374" y="160" fill="#bae6fd" fontSize="13">Z</text>
+            <text x="56" y="27" fill="#bae6fd" fontSize="13">X</text>
+            <text x="187" y="49" fill="#e0f2fe" fontSize="12">Phôi · D</text>
+            <text x="300" y="176" fill="#fef3c7" fontSize="11">Dao tiện</text>
+          </svg>
+          <div className="mt-2 flex flex-wrap gap-2 text-[11px] text-slate-600 dark:text-slate-400">
+            <span className="rounded-full bg-sky-100 px-2.5 py-1 text-sky-900 dark:bg-sky-400/10 dark:text-sky-200">X · đường kính</span>
+            <span className="rounded-full bg-cyan-100 px-2.5 py-1 text-cyan-900 dark:bg-cyan-400/10 dark:text-cyan-200">Z · chiều dài</span>
+            <span className="rounded-full bg-amber-100 px-2.5 py-1 text-amber-900 dark:bg-amber-400/10 dark:text-amber-200">Mũi dao</span>
+          </div>
+        </div>
+
+        <div className="space-y-3">
+          <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200">
+            Chế độ mô phỏng
+            <select
+              value={mode}
+              onChange={(event) => setMode(event.target.value === 'fixed-rpm' ? 'fixed-rpm' : 'constant-surface')}
+              className="mt-1 min-h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm dark:border-slate-700 dark:bg-slate-950"
+            >
+              <option value="constant-surface">G96 · tốc độ cắt không đổi</option>
+              <option value="fixed-rpm">G97 · vòng/phút cố định</option>
+            </select>
+          </label>
+          <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200">
+            Vc · m/min
+            <input
+              type="number"
+              min="1"
+              value={cuttingSpeed}
+              onChange={(event) => setCuttingSpeed(Math.max(0, Number(event.target.value) || 0))}
+              className="mt-1 min-h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm dark:border-slate-700 dark:bg-slate-950"
+            />
+          </label>
+          <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200">
+            Đường kính D · mm
+            <input
+              type="number"
+              min="1"
+              value={diameter}
+              onChange={(event) => setDiameter(Math.max(0, Number(event.target.value) || 0))}
+              className="mt-1 min-h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm dark:border-slate-700 dark:bg-slate-950"
+            />
+          </label>
+          {mode === 'constant-surface' && (
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200">
+              G92 · giới hạn vòng/phút
+              <input
+                type="number"
+                min="1"
+                value={maxRpm}
+                onChange={(event) => setMaxRpm(Math.max(0, Number(event.target.value) || 0))}
+                className="mt-1 min-h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm dark:border-slate-700 dark:bg-slate-950"
+              />
+            </label>
+          )}
+          <div className="rounded-xl border border-sky-200 bg-sky-50 p-3 dark:border-sky-900 dark:bg-sky-950/30">
+            <p className="font-mono text-xs font-semibold text-sky-900 dark:text-sky-200">
+              {mode === 'constant-surface'
+                ? `G96 S${cuttingSpeed} · G92 S${maxRpm}`
+                : `G97 S${calculatedRpm}`}
+            </p>
+            <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
+              n = {calculatedRpm} rev/min
+              {mode === 'constant-surface' ? ` · sau giới hạn G92: ${limitedRpm} rev/min` : ''}
+            </p>
+          </div>
+        </div>
+      </div>
+    </article>
+  );
+}
+
+function OperationStepper({
+  title,
+  steps,
+  stepPrefix,
+  activeIndex,
+  onSelect,
+  completedIds,
+  onComplete,
+}: {
+  title: string;
+  steps: CncOperationStep[];
+  stepPrefix: string;
+  activeIndex: number;
+  onSelect: (index: number) => void;
+  completedIds: Set<string>;
+  onComplete: (stepId: string) => void;
+}) {
+  const step = steps[activeIndex];
+  if (!step) return null;
+
+  const progressId = `${stepPrefix}:${step.id}`;
+  const complete = completedIds.has(progressId);
+
+  return (
+    <div className="grid items-start gap-5 lg:grid-cols-[260px_minmax(0,1fr)]">
+      <aside className={cardClass}>
+        <h3 className="text-sm font-bold uppercase tracking-wider text-slate-800 dark:text-slate-100">
+          {title}
+        </h3>
+        <ol className="mt-4 space-y-2">
+          {steps.map((item, index) => {
+            const done = completedIds.has(`${stepPrefix}:${item.id}`);
+            return (
+              <li key={item.id}>
+                <button
+                  type="button"
+                  onClick={() => onSelect(index)}
+                  aria-current={index === activeIndex ? 'step' : undefined}
+                  className={`flex min-h-11 w-full items-center gap-2 rounded-lg border px-3 py-2 text-left text-xs transition ${
+                    index === activeIndex
+                      ? 'border-sky-500 bg-sky-50 font-semibold text-sky-900 dark:border-sky-500 dark:bg-sky-950/40 dark:text-sky-200'
+                      : 'border-slate-200 text-slate-600 hover:border-sky-300 dark:border-slate-800 dark:text-slate-300'
+                  }`}
+                >
+                  <span className="font-mono opacity-60">{String(index + 1).padStart(2, '0')}</span>
+                  <span className="min-w-0 flex-1">{item.title}</span>
+                  {done && <span aria-label="Đã hoàn thành" className="text-emerald-600 dark:text-emerald-400">✓</span>}
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+      </aside>
+
+      <article className={cardClass}>
+        <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-sky-700 dark:text-sky-300">
+          BƯỚC {String(activeIndex + 1).padStart(2, '0')} / {steps.length}
+        </p>
+        <h3 className="mt-1 text-2xl font-bold text-slate-900 dark:text-white">{step.title}</h3>
+        <p className="mt-3 inline-flex rounded-lg bg-slate-100 px-3 py-2 font-mono text-sm text-sky-800 dark:bg-slate-900 dark:text-sky-200">
+          {step.control}
+        </p>
+        <ol className="mt-5 space-y-3">
+          {step.instructions.map((instruction, index) => (
+            <li key={`${step.id}-${index}`} className="flex gap-3 text-sm leading-relaxed text-slate-700 dark:text-slate-300">
+              <span className="font-mono text-sky-600 dark:text-sky-400">{index + 1}.</span>
+              <span>{instruction}</span>
+            </li>
+          ))}
+        </ol>
+        <div className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-200">
+          <span className="font-semibold">Điểm kiểm tra: </span>
+          {step.checkpoint}
+        </div>
+        <div className="mt-5 flex flex-wrap justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => onSelect(Math.max(0, activeIndex - 1))}
+            disabled={activeIndex === 0}
+            className={secondaryButtonClass}
+          >
+            ← Bước trước
+          </button>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => onComplete(progressId)}
+              disabled={complete}
+              className={primaryButtonClass}
+            >
+              {complete ? 'Đã hoàn thành ✓' : 'Đánh dấu hoàn thành'}
+            </button>
+            <button
+              type="button"
+              onClick={() => onSelect(Math.min(steps.length - 1, activeIndex + 1))}
+              disabled={activeIndex === steps.length - 1}
+              className={secondaryButtonClass}
+            >
+              Bước tiếp theo →
+            </button>
+          </div>
+        </div>
+      </article>
+    </div>
+  );
+}
+
+export default function CncOperationLab() {
+  const [activeTab, setActiveTab] = useState<LabTab>('turning');
+  const [latheStepIndex, setLatheStepIndex] = useState(0);
+  const [millStepIndex, setMillStepIndex] = useState(0);
+  const [localCompletedIds, setLocalCompletedIds] = useState<string[]>([]);
+  const [programIndex, setProgramIndex] = useState(0);
+  const [programLineIndex, setProgramLineIndex] = useState<number | null>(null);
+  const [examIndex, setExamIndex] = useState(0);
+  const [examAnswer, setExamAnswer] = useState('');
+  const [examResult, setExamResult] = useState<boolean | null>(null);
+  const [examScore, setExamScore] = useState(0);
+  const progress = useLabProgress('cnc', topicId);
+  const completedIds = new Set([...progress.completedIds, ...localCompletedIds]);
+  const completedTotal = completedIds.size;
+  const totalExercises = latheOperationSteps.length + millingOperationSteps.length + cncOperationExam.length;
+  const currentQuestion = cncOperationExam[examIndex];
+  const currentProgram = subprogramExamples[programIndex];
+  const programCall = currentProgram?.lines.find(({ code }) => /^M98\b/i.test(code))?.code;
+  const programCallMatch = programCall?.match(/P(\d+)/i);
+  const repeatCount = programCallMatch?.[1]
+    ? Number.parseInt(programCallMatch[1].slice(0, -4), 10)
+    : null;
+  const calledProgram = programCallMatch?.[1]
+    ? `O${programCallMatch[1].slice(-4)}`
+    : null;
+  const examComplete = examIndex >= cncOperationExam.length;
+
+  const completeStep = (progressId: string) => {
+    setLocalCompletedIds((ids) => (ids.includes(progressId) ? ids : [...ids, progressId]));
+    void progress.saveCompleted(progressId, Math.round((examScore / cncOperationExam.length) * 100));
+  };
+
+  const submitExamAnswer = () => {
+    if (!currentQuestion || examResult !== null || !examAnswer.trim()) return;
+
+    const correct = normalizeAnswer(examAnswer) === normalizeAnswer(currentQuestion.answer);
+    const nextScore = examScore + Number(correct);
+    setExamResult(correct);
+    if (correct) {
+      setExamScore(nextScore);
+      void progress.saveCompleted(
+        `exam:${currentQuestion.id}`,
+        Math.round((nextScore / cncOperationExam.length) * 100)
+      );
+    }
+  };
+
+  const advanceExam = () => {
+    if (examIndex === cncOperationExam.length - 1) {
+      setExamIndex(cncOperationExam.length);
+    } else {
+      setExamIndex((index) => index + 1);
+    }
+    setExamAnswer('');
+    setExamResult(null);
+  };
+
+  const restartExam = () => {
+    setExamIndex(0);
+    setExamAnswer('');
+    setExamResult(null);
+    setExamScore(0);
+  };
+
+  return (
+    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12">
+      <header className="relative overflow-hidden rounded-3xl border border-sky-500/20 bg-gradient-to-br from-sky-50 via-white to-cyan-50 p-6 dark:from-[#0A192F] dark:via-[#06101e] dark:to-cyan-950/30 sm:p-10">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 opacity-[0.08]"
+          style={{
+            backgroundImage:
+              'linear-gradient(to right, #0284c7 1px, transparent 1px), linear-gradient(to bottom, #0284c7 1px, transparent 1px)',
+            backgroundSize: '28px 28px',
+          }}
+        />
+        <div className="relative">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <Link
+              href="/cnc-lab"
+              className="font-mono text-xs text-sky-700 transition hover:text-sky-900 dark:text-sky-300 dark:hover:text-white"
+            >
+              ← CNC &amp; Mastercam Lab
+            </Link>
+            <MemberAccount nextPath="/cnc-operation-lab" />
+          </div>
+          <p className="mt-8 font-mono text-xs uppercase tracking-[0.2em] text-sky-700 dark:text-sky-300">
+            FANUC 21M / 0-T · TURNING · MILLING
+          </p>
+          <h1 className="mt-3 max-w-4xl text-3xl font-bold tracking-tight text-slate-950 dark:text-white sm:text-4xl lg:text-5xl">
+            Phòng Lab Lập trình &amp; Vận hành CNC (Hệ Fanuc 21M)
+          </h1>
+          <p className="mt-4 max-w-3xl leading-relaxed text-slate-600 dark:text-slate-300">
+            Tra cứu G-code tiện/phay, phân tích chu trình, luyện thao tác theo từng bước và làm bài sát hạch.
+            Mọi ví dụ trên trang chỉ là mô phỏng học tập, không điều khiển máy.
+          </p>
+          <div className="mt-6 flex flex-wrap gap-2 font-mono text-[10px] text-slate-600 dark:text-slate-300 sm:text-[11px]">
+            <span className="rounded-full border border-slate-300 bg-white/80 px-3 py-1 dark:border-slate-700 dark:bg-slate-900/60">
+              4 PHÂN KHU TƯƠNG TÁC
+            </span>
+            <span className="rounded-full border border-slate-300 bg-white/80 px-3 py-1 dark:border-slate-700 dark:bg-slate-900/60">
+              {latheOperationSteps.length + millingOperationSteps.length} BƯỚC THỰC HÀNH
+            </span>
+            <span className="rounded-full border border-slate-300 bg-white/80 px-3 py-1 dark:border-slate-700 dark:bg-slate-900/60">
+              {cncOperationExam.length} CÂU SÁT HẠCH
+            </span>
+          </div>
+        </div>
+      </header>
+
+      <aside className="mt-4 rounded-xl border border-amber-300/70 bg-amber-50/90 px-4 py-3 text-sm leading-relaxed text-amber-950 dark:border-amber-900/80 dark:bg-amber-950/30 dark:text-amber-100">
+        <strong>An toàn trước khi vận hành:</strong> Đây là học liệu mô phỏng. Mã lệnh, số offset, hành trình,
+        tốc độ và chu trình có thể khác theo cấu hình máy/post. Chỉ thực hành trên máy thật khi đã được huấn luyện,
+        có che chắn và người hướng dẫn; luôn đối chiếu tài liệu máy và chạy mô phỏng/SINGLE BLOCK theo quy trình xưởng.
+        {' '}PDF giáo trình nguồn chưa có trong workspace, nên các ví dụ O0010/O0011 và câu sát hạch hiện được dựng theo
+        nội dung cụ thể trong yêu cầu, chưa thể đối chiếu nguyên văn với tài liệu.
+      </aside>
+
+      <LabMemberProgress
+        progress={progress}
+        nextPath="/cnc-operation-lab"
+        completedCount={completedTotal}
+        totalCount={totalExercises}
+      />
+
+      <nav
+        role="tablist"
+        aria-label="Phân khu học tập CNC"
+        className="mt-7 grid grid-cols-2 gap-2 rounded-2xl border border-slate-200 bg-white/80 p-2 dark:border-slate-800 dark:bg-[#0A192F]/80 lg:grid-cols-4"
+      >
+        {tabs.map((tab) => (
+          <button
+            key={tab.id}
+            id={`tab-${tab.id}`}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === tab.id}
+            aria-controls={`panel-${tab.id}`}
+            onClick={() => setActiveTab(tab.id)}
+            className={`min-h-16 rounded-xl px-3 py-2 text-left transition ${
+              activeTab === tab.id
+                ? 'bg-sky-600 text-white shadow-sm'
+                : 'text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800'
+            }`}
+          >
+            <span className="block font-mono text-xs opacity-75">{tab.index}</span>
+            <span className="mt-0.5 block text-sm font-semibold">{tab.label}</span>
+            <span className="mt-0.5 block text-[11px] opacity-75">{tab.detail}</span>
+          </button>
+        ))}
+      </nav>
+
+      <section
+        id="panel-turning"
+        role="tabpanel"
+        aria-labelledby="tab-turning"
+        hidden={activeTab !== 'turning'}
+        className="mt-6 space-y-5"
+      >
+        <div>
+          <p className="font-mono text-xs uppercase tracking-[0.18em] text-sky-700 dark:text-sky-300">
+            01 / FANUC GROUP C · LATHE
+          </p>
+          <h2 className="mt-2 text-2xl font-bold text-slate-900 dark:text-white sm:text-3xl">
+            Lập trình Tiện CNC
+          </h2>
+        </div>
+
+        <article className={cardClass}>
+          <h3 className="text-xl font-bold text-slate-900 dark:text-white">Bảng tra cứu cú pháp</h3>
+          <div className="mt-4 overflow-x-auto">
+            <table className="w-full min-w-[640px] border-collapse text-left text-sm">
+              <thead>
+                <tr className="border-b border-slate-200 text-xs uppercase tracking-wider text-slate-500 dark:border-slate-800 dark:text-slate-400">
+                  <th className="px-3 py-3 font-mono">Lệnh</th>
+                  <th className="px-3 py-3">Chức năng</th>
+                  <th className="px-3 py-3">Cú pháp / ghi chú</th>
+                </tr>
+              </thead>
+              <tbody>
+                {latheSyntax.map((item) => (
+                  <tr key={item.code} className="border-b border-slate-100 align-top dark:border-slate-800/70">
+                    <td className="whitespace-nowrap px-3 py-3 font-mono font-semibold text-sky-700 dark:text-sky-300">{item.code}</td>
+                    <td className="px-3 py-3 font-semibold text-slate-800 dark:text-slate-200">{item.title}</td>
+                    <td className="px-3 py-3 text-slate-600 dark:text-slate-400">
+                      <p>{item.detail}</p>
+                      {item.example && <code className="mt-1 block font-mono text-xs text-slate-800 dark:text-slate-200">{item.example}</code>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </article>
+
+        <LatheSpeedSimulator />
+
+        <div>
+          <h3 className="text-xl font-bold text-slate-900 dark:text-white">Giải thích chu trình theo từng dòng</h3>
+          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+            Dùng mũi tên để mở block và diễn giải. Các dấu ... là thông số cần xác định theo bản vẽ và controller.
+          </p>
+        </div>
+        <div className="grid gap-4 lg:grid-cols-2">
+          {turningCycles.map((cycle) => (
+            <details key={cycle.id} className={cardClass}>
+              <summary className="cursor-pointer list-none text-base font-bold text-slate-900 marker:hidden dark:text-white">
+                <span className="flex items-center justify-between gap-3">
+                  {cycle.title}
+                  <span aria-hidden="true" className="font-mono text-sky-600 dark:text-sky-400">+</span>
+                </span>
+              </summary>
+              <ol className="mt-4 space-y-3">
+                {cycle.lines.map((line, index) => (
+                  <li key={`${cycle.id}-${index}`} className="rounded-lg bg-slate-50 p-3 dark:bg-slate-900/60">
+                    <code className="font-mono text-xs font-semibold text-sky-800 dark:text-sky-200 sm:text-sm">{line.code}</code>
+                    <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">{line.explanation}</p>
+                  </li>
+                ))}
+              </ol>
+            </details>
+          ))}
+        </div>
+      </section>
+
+      <section
+        id="panel-lathe-operation"
+        role="tabpanel"
+        aria-labelledby="tab-lathe-operation"
+        hidden={activeTab !== 'lathe-operation'}
+        className="mt-6 space-y-5"
+      >
+        <div>
+          <p className="font-mono text-xs uppercase tracking-[0.18em] text-sky-700 dark:text-sky-300">
+            02 / FANUC 21M · 0-T
+          </p>
+          <h2 className="mt-2 text-2xl font-bold text-slate-900 dark:text-white sm:text-3xl">
+            Vận hành Máy Tiện CNC
+          </h2>
+          <p className="mt-2 max-w-3xl text-sm leading-relaxed text-slate-600 dark:text-slate-400">
+            Chọn từng bước, đọc thao tác và điểm kiểm tra; đánh dấu hoàn thành để lưu tiến độ cá nhân.
+          </p>
+        </div>
+        <OperationStepper
+          title="8 bước vận hành"
+          steps={latheOperationSteps}
+          stepPrefix="lathe-step"
+          activeIndex={latheStepIndex}
+          onSelect={setLatheStepIndex}
+          completedIds={completedIds}
+          onComplete={completeStep}
+        />
+      </section>
+
+      <section
+        id="panel-milling"
+        role="tabpanel"
+        aria-labelledby="tab-milling"
+        hidden={activeTab !== 'milling'}
+        className="mt-6 space-y-5"
+      >
+        <div>
+          <p className="font-mono text-xs uppercase tracking-[0.18em] text-sky-700 dark:text-sky-300">
+            03 / MILLING · HOLE CYCLES · SUBPROGRAM
+          </p>
+          <h2 className="mt-2 text-2xl font-bold text-slate-900 dark:text-white sm:text-3xl">
+            Lập trình Phay CNC
+          </h2>
+        </div>
+
+        <article className={cardClass}>
+          <h3 className="text-xl font-bold text-slate-900 dark:text-white">Hệ thống lệnh chuẩn</h3>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            {millingSyntax.map((item) => (
+              <div key={item.code} className="rounded-xl bg-slate-50 p-4 dark:bg-slate-900/60">
+                <code className="font-mono text-sm font-semibold text-sky-800 dark:text-sky-200">{item.code}</code>
+                <h4 className="mt-2 text-sm font-semibold text-slate-900 dark:text-white">{item.title}</h4>
+                <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">{item.detail}</p>
+              </div>
+            ))}
+          </div>
+        </article>
+
+        <article className={cardClass}>
+          <h3 className="text-xl font-bold text-slate-900 dark:text-white">Chu trình gia công lỗ</h3>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {holeCycles.map((cycle) => (
+              <div key={cycle.code} className="rounded-xl border border-slate-200 p-4 dark:border-slate-800">
+                <code className="font-mono text-sm font-semibold text-sky-800 dark:text-sky-200">{cycle.code}</code>
+                <h4 className="mt-2 text-sm font-semibold text-slate-900 dark:text-white">{cycle.title}</h4>
+                <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">{cycle.detail}</p>
+              </div>
+            ))}
+          </div>
+        </article>
+
+        <article className={cardClass}>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="font-mono text-[10px] uppercase tracking-wider text-sky-700 dark:text-sky-300">
+                INTERACTIVE · SUBPROGRAM PARSER
+              </p>
+              <h3 className="mt-1 text-xl font-bold text-slate-900 dark:text-white">
+                Phân tích O0010 và O0011
+              </h3>
+            </div>
+            <div className="flex gap-2">
+              {subprogramExamples.map((program, index) => (
+                <button
+                  key={program.number}
+                  type="button"
+                  onClick={() => {
+                    setProgramIndex(index);
+                    setProgramLineIndex(null);
+                  }}
+                  aria-pressed={programIndex === index}
+                  className={programIndex === index ? primaryButtonClass : secondaryButtonClass}
+                >
+                  {program.number}
+                </button>
+              ))}
+            </div>
+          </div>
+          <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-950 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-100">
+            Ví dụ dưới đây là listing mô phỏng theo các cú pháp được yêu cầu, không phải bản chép nguyên văn PDF.
+            Đối chiếu giáo trình, post và cấu hình máy trước khi thực hành.
+          </p>
+          <h4 className="mt-4 font-semibold text-slate-900 dark:text-white">{currentProgram?.title}</h4>
+          <div className="mt-3 space-y-1 rounded-xl bg-slate-950 p-3 dark:bg-black/50">
+            {currentProgram?.lines.map((line, index) => (
+              <button
+                key={`${currentProgram.number}-${index}`}
+                type="button"
+                onClick={() => setProgramLineIndex(index)}
+                aria-pressed={programLineIndex === index}
+                className={`flex w-full items-start gap-3 rounded-md px-2 py-2 text-left font-mono text-xs transition ${
+                  programLineIndex === index
+                    ? 'bg-sky-900/70 text-sky-100'
+                    : 'text-slate-200 hover:bg-slate-800'
+                }`}
+              >
+                <span className="w-6 shrink-0 text-right text-slate-500">{String(index + 1).padStart(2, '0')}</span>
+                <code className="whitespace-pre-wrap break-all">{line.code}</code>
+              </button>
+            ))}
+          </div>
+          <div className="mt-4 rounded-xl bg-slate-50 p-4 dark:bg-slate-900/60">
+            {programLineIndex !== null && currentProgram?.lines[programLineIndex] ? (
+              <p className="text-sm leading-relaxed text-slate-700 dark:text-slate-300">
+                <code className="font-mono font-semibold text-sky-800 dark:text-sky-200">
+                  {currentProgram.lines[programLineIndex].code}
+                </code>
+                <span className="mx-2 text-slate-400">→</span>
+                {currentProgram.lines[programLineIndex].explanation}
+              </p>
+            ) : programCall && repeatCount !== null && calledProgram ? (
+              <p className="text-sm leading-relaxed text-slate-700 dark:text-slate-300">
+                <code className="font-mono font-semibold text-sky-800 dark:text-sky-200">{programCall}</code>
+                {' → '}gọi <strong>{calledProgram}</strong> lặp <strong>{repeatCount}</strong> lần.
+                Bốn số cuối của P là số chương trình con; phần đứng trước là số lần lặp.
+              </p>
+            ) : (
+              <p className="text-sm text-slate-600 dark:text-slate-400">
+                Chọn một block để xem diễn giải từng dòng.
+              </p>
+            )}
+          </div>
+        </article>
+      </section>
+
+      <section
+        id="panel-mill-operation"
+        role="tabpanel"
+        aria-labelledby="tab-mill-operation"
+        hidden={activeTab !== 'mill-operation'}
+        className="mt-6 space-y-5"
+      >
+        <div>
+          <p className="font-mono text-xs uppercase tracking-[0.18em] text-sky-700 dark:text-sky-300">
+            04 / FANUC 21M · CHECKLIST · EXAM
+          </p>
+          <h2 className="mt-2 text-2xl font-bold text-slate-900 dark:text-white sm:text-3xl">
+            Vận hành Máy Phay CNC
+          </h2>
+        </div>
+        <OperationStepper
+          title="10 bước thực hành"
+          steps={millingOperationSteps}
+          stepPrefix="mill-step"
+          activeIndex={millStepIndex}
+          onSelect={setMillStepIndex}
+          completedIds={completedIds}
+          onComplete={completeStep}
+        />
+
+        <article className={cardClass}>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="font-mono text-[10px] uppercase tracking-wider text-sky-700 dark:text-sky-300">
+                PRACTICAL EXAM · 15 CÂU
+              </p>
+              <h3 className="mt-1 text-xl font-bold text-slate-900 dark:text-white">
+                Bài kiểm tra sát hạch
+              </h3>
+            </div>
+            <span className="rounded-full bg-emerald-100 px-3 py-1 font-mono text-xs text-emerald-800 dark:bg-emerald-400/10 dark:text-emerald-300">
+              Điểm {examScore} / {cncOperationExam.length}
+            </span>
+          </div>
+
+          {examComplete ? (
+            <div className="mt-5 rounded-xl border border-sky-200 bg-sky-50 p-5 text-center dark:border-sky-900 dark:bg-sky-950/40">
+              <p className="font-mono text-xs uppercase tracking-wider text-sky-700 dark:text-sky-300">HOÀN THÀNH</p>
+              <p className="mt-2 text-3xl font-bold text-slate-900 dark:text-white">
+                {examScore} / {cncOperationExam.length}
+              </p>
+              <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+                Điểm cao nhất sẽ đồng bộ vào tiến độ CNC của bạn khi đăng nhập.
+              </p>
+              <button type="button" onClick={restartExam} className={`${primaryButtonClass} mt-4`}>
+                Làm lại bài sát hạch
+              </button>
+            </div>
+          ) : currentQuestion ? (
+            <>
+              <div className="mt-5 flex items-center justify-between gap-3">
+                <p className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                  CÂU {examIndex + 1} / {cncOperationExam.length}
+                </p>
+                <div className="h-1.5 w-32 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+                  <div
+                    className="h-full rounded-full bg-sky-500 transition-all"
+                    style={{ width: `${((examIndex + 1) / cncOperationExam.length) * 100}%` }}
+                  />
+                </div>
+              </div>
+              <h4 className="mt-4 font-semibold leading-relaxed text-slate-900 dark:text-white">
+                {currentQuestion.prompt}
+              </h4>
+              {currentQuestion.kind === 'choice' ? (
+                <div className="mt-4 grid gap-2 sm:grid-cols-2">
+                  {(currentQuestion.options ?? []).map((option, index) => {
+                    const selected = examAnswer === option;
+                    const correct = normalizeAnswer(option) === normalizeAnswer(currentQuestion.answer);
+                    const optionClass =
+                      examResult !== null && correct
+                        ? 'border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200'
+                        : examResult !== null && selected
+                          ? 'border-rose-300 bg-rose-50 text-rose-900 dark:border-rose-800 dark:bg-rose-950/50 dark:text-rose-200'
+                          : selected
+                            ? 'border-sky-400 bg-sky-50 text-sky-900 dark:border-sky-700 dark:bg-sky-950/40 dark:text-sky-200'
+                            : 'border-slate-200 bg-white text-slate-700 hover:border-sky-400 dark:border-slate-700 dark:bg-slate-900/40 dark:text-slate-200';
+                    return (
+                      <button
+                        key={`${currentQuestion.id}-${index}`}
+                        type="button"
+                        disabled={examResult !== null}
+                        onClick={() => setExamAnswer(option)}
+                        aria-pressed={selected}
+                        className={`flex min-h-11 items-start gap-3 rounded-lg border px-3 py-2.5 text-left text-sm transition disabled:cursor-default ${optionClass}`}
+                      >
+                        <span className="font-mono text-xs opacity-60">{String.fromCharCode(65 + index)}.</span>
+                        <span>{option}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <form
+                  className="mt-4 flex flex-col gap-2 sm:flex-row"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    submitExamAnswer();
+                  }}
+                >
+                  <label htmlFor={`cnc-exam-${currentQuestion.id}`} className="sr-only">
+                    Nhập đáp án
+                  </label>
+                  <input
+                    id={`cnc-exam-${currentQuestion.id}`}
+                    type="text"
+                    autoComplete="off"
+                    value={examAnswer}
+                    disabled={examResult !== null}
+                    onChange={(event) => setExamAnswer(event.target.value)}
+                    placeholder="Nhập lệnh hoặc thông số..."
+                    className="min-h-11 min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 disabled:opacity-70 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                  />
+                  <button type="submit" disabled={!examAnswer.trim() || examResult !== null} className={primaryButtonClass}>
+                    Kiểm tra
+                  </button>
+                </form>
+              )}
+              {currentQuestion.kind === 'choice' && (
+                <button
+                  type="button"
+                  onClick={submitExamAnswer}
+                  disabled={!examAnswer || examResult !== null}
+                  className={`${primaryButtonClass} mt-4`}
+                >
+                  Kiểm tra
+                </button>
+              )}
+              {examResult !== null && (
+                <div
+                  role="status"
+                  className={`mt-4 rounded-xl p-4 text-sm leading-relaxed ${
+                    examResult
+                      ? 'bg-emerald-50 text-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200'
+                      : 'bg-rose-50 text-rose-900 dark:bg-rose-950/40 dark:text-rose-200'
+                  }`}
+                >
+                  <p className="font-semibold">
+                    {examResult ? 'Chính xác!' : `Chưa chính xác. Đáp án: ${currentQuestion.answer}`}
+                  </p>
+                  <p className="mt-1">{currentQuestion.explanation}</p>
+                </div>
+              )}
+              <div className="mt-5 flex justify-end">
+                <button type="button" onClick={advanceExam} disabled={examResult === null} className={secondaryButtonClass}>
+                  {examIndex === cncOperationExam.length - 1 ? 'Xem kết quả →' : 'Câu tiếp theo →'}
+                </button>
+              </div>
+            </>
+          ) : null}
+        </article>
+      </section>
+    </div>
+  );
+}

@@ -25,6 +25,7 @@ const NAV_ITEMS = [
 
 const PRACTICE_LINKS = [
   { label: 'CNC & Mastercam Interactive Lab', href: '/cnc-lab' },
+  { label: 'Lập trình & Vận hành CNC · Fanuc 21M', href: '/cnc-operation-lab' },
   { label: 'English Communication Lab', href: '/english-lab' },
 ];
 

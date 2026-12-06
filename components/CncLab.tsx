@@ -123,6 +123,26 @@ export default function CncLab() {
         </div>
       </header>
 
+      <section className="mt-5 rounded-2xl border border-sky-300/70 bg-sky-50/80 p-5 dark:border-sky-900/70 dark:bg-sky-950/25 sm:flex sm:items-center sm:justify-between sm:gap-5">
+        <div>
+          <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-sky-700 dark:text-sky-300">
+            PHÒNG THỰC HÀNH CHUYÊN SÂU
+          </p>
+          <h2 className="mt-1 text-lg font-bold text-slate-900 dark:text-white">
+            Lập trình &amp; Vận hành CNC · Fanuc 21M
+          </h2>
+          <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
+            Học chu trình tiện/phay, thao tác máy từng bước và luyện bài sát hạch.
+          </p>
+        </div>
+        <Link
+          href="/cnc-operation-lab"
+          className="mt-4 inline-flex min-h-11 shrink-0 items-center justify-center rounded-lg bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-sky-500 sm:mt-0"
+        >
+          Vào phòng Lab →
+        </Link>
+      </section>
+
       <LabMemberProgress
         progress={progress}
         nextPath="/cnc-lab"
