@@ -528,3 +528,97 @@ export const cncOperationExam: CncOperationExamQuestion[] = [
     explanation: 'M99 kết thúc chương trình con và quay về chương trình gọi; M30 kết thúc chương trình chính.',
   },
 ];
+
+export interface CncToolpathSample {
+  id: string;
+  title: string;
+  machine: 'lathe' | 'mill';
+  lines: string[];
+}
+
+export const cncToolpathSamples: CncToolpathSample[] = [
+  {
+    id: 'lathe-profile',
+    title: 'Ví dụ 1 · Tiện biên dạng G00–G01–G02–G03',
+    machine: 'lathe',
+    lines: [
+      'O0101 (LATHE PROFILE SIMULATION)',
+      'G21 G90 G97 S800 F0.2',
+      'G00 X40 Z5',
+      'G01 Z0 F0.2',
+      'G01 X30 Z-10',
+      'G02 X20 Z-20 R10',
+      'G03 X30 Z-30 R10',
+      'G00 X50 Z5',
+      'M30',
+    ],
+  },
+  {
+    id: 'lathe-rough-finish',
+    title: 'Ví dụ 2 · Tiện thô G73 và tiện tinh G72',
+    machine: 'lathe',
+    lines: [
+      'O0102 (ROUGH AND FINISH SIMULATION)',
+      'G96 S180',
+      'G92 S2500',
+      'G00 X40 Z5',
+      'G73 U2 R1',
+      'G73 P10 Q20 U0.4 W0.1 F0.2',
+      'N10 G01 X30 Z0 F0.2',
+      'N20 G01 X20 Z-20',
+      'G72 P10 Q20',
+      'G00 X50 Z5',
+      'M30',
+    ],
+  },
+  {
+    id: 'lathe-thread',
+    title: 'Ví dụ 3 · Tiện ren M14x1 bằng G78',
+    machine: 'lathe',
+    lines: [
+      'O0103 (THREAD SIMULATION)',
+      'G97 S300',
+      'G00 X16 Z2',
+      'G78 P020060 Q200 R0.2',
+      'G78 X12.72 Z-12 P640 Q100 F1',
+      'G00 X20 Z5',
+      'M30',
+    ],
+  },
+  {
+    id: 'mill-compensation',
+    title: 'Ví dụ 4 · Phay biên dạng bù G41/G42',
+    machine: 'mill',
+    lines: [
+      'O0104 (MILL PROFILE SIMULATION)',
+      'G21 G90 G17 G54',
+      'G00 X-5 Y-5 Z20',
+      'G01 Z-2 F100',
+      'G41 D01',
+      'G01 X35 Y-5 F250',
+      'G01 X35 Y25',
+      'G02 X25 Y35 R10',
+      'G03 X5 Y35 R10',
+      'G42 D01',
+      'G01 X-5 Y25',
+      'G40',
+      'G00 Z20',
+      'M30',
+    ],
+  },
+  {
+    id: 'mill-deep-hole',
+    title: 'Ví dụ 5 · Khoan sâu G83 và hồi dao G98/G99',
+    machine: 'mill',
+    lines: [
+      'O0105 (DEEP HOLE SIMULATION)',
+      'G21 G90 G17 G54',
+      'G00 X10 Y10 Z20',
+      'G98 G83 X10 Y10 Z-35 R2 Q3000 F120',
+      'G99 G83 X30 Y10 Z-35 R2 Q3000',
+      'G80',
+      'G00 Z20',
+      'M30',
+    ],
+  },
+];
