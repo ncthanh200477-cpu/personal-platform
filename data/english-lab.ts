@@ -11,6 +11,17 @@ export interface EnglishDialogue {
   answerVi: string;
   vocab: EnglishVocabulary[];
   startTime: number;
+  explanation?: string;
+}
+
+export interface EnglishPracticeQuestion {
+  id: string;
+  kind: 'choice' | 'fill';
+  prompt: string;
+  promptVi: string;
+  answer: string;
+  choices?: string[];
+  explanation: string;
 }
 
 export interface EnglishScenario {
@@ -28,6 +39,8 @@ export interface EnglishTopic {
   materialUrl: string;
   materialLabel: string;
   scenarios: EnglishScenario[];
+  flashcards?: EnglishVocabulary[];
+  practiceQuestions?: EnglishPracticeQuestion[];
 }
 
 const dialogue = (
@@ -37,7 +50,8 @@ const dialogue = (
   questionVi: string,
   answerVi: string,
   vocab: EnglishVocabulary[],
-  startTime: number
+  startTime: number,
+  explanation?: string
 ): EnglishDialogue => ({
   id,
   question,
@@ -46,6 +60,7 @@ const dialogue = (
   answerVi,
   vocab,
   startTime,
+  explanation,
 });
 
 export const englishTopics: EnglishTopic[] = [
@@ -177,6 +192,239 @@ export const englishTopics: EnglishTopic[] = [
           dialogue('shopping-bag', 'Can I get a bag?', 'Sure, no problem.', 'Tôi có thể xin một chiếc túi không?', 'Được chứ, không vấn đề gì.', [{ term: 'get a bag', meaning: 'lấy/xin một chiếc túi' }, { term: 'no problem', meaning: 'không vấn đề gì' }], 1244),
           dialogue('shopping-tax-refund', 'Can I get a tax refund?', 'Yes, please let me see your passport.', 'Tôi có thể được hoàn thuế không?', 'Có, vui lòng cho tôi xem hộ chiếu của bạn.', [{ term: 'tax refund', meaning: 'hoàn thuế' }, { term: 'passport', meaning: 'hộ chiếu' }], 1244),
         ],
+      },
+    ],
+  },
+  {
+    id: 'restaurant-dining',
+    title: 'Chủ đề Nhà hàng & Ăn uống (Restaurant & Dining Out)',
+    description:
+      'Luyện nói về thói quen ăn ngoài, món ăn yêu thích, chi phí và trải nghiệm phục vụ tại nhà hàng.',
+    videoId: 'Mdd6c5XeDD8',
+    materialUrl: '',
+    materialLabel: 'Tài liệu thực hành Nhà hàng & Ăn uống',
+    scenarios: [
+      {
+        id: 'restaurant',
+        title: 'Nhà hàng & Ăn uống',
+        startTime: 9,
+        dialogues: [
+          dialogue(
+            'dining-frequency',
+            'How often do you eat out? Who do you go with?',
+            'I often eat out on weekends when I hang out with my friends.',
+            'Bạn thường ăn ngoài bao lâu một lần? Bạn đi cùng ai?',
+            'Tôi thường ăn ngoài vào cuối tuần khi đi chơi cùng bạn bè.',
+            [
+              { term: 'eat out', meaning: 'ăn ngoài / đi ăn tiệm' },
+              { term: 'hang out with', meaning: 'tụ tập / đi chơi cùng' },
+            ],
+            9,
+            '`How often...?` hỏi tần suất; `when I hang out with...` nêu lúc bạn đi chơi cùng ai.'
+          ),
+          dialogue(
+            'dining-restaurant-choice',
+            'What restaurant do you usually visit?',
+            "Well, there are not many restaurants in my neighborhood, so my best choice is the deli in convenience stores like Circle K, Ministop, or B's mart.",
+            'Bạn thường ghé nhà hàng nào?',
+            'À, khu tôi ở không có nhiều nhà hàng, nên lựa chọn tốt nhất của tôi là quầy đồ ăn chế biến sẵn ở các cửa hàng tiện lợi như Circle K, Ministop hoặc B’s mart.',
+            [
+              { term: 'neighborhood', meaning: 'khu vực lân cận / khu tôi ở' },
+              { term: 'deli', meaning: 'quầy đồ ăn chế biến sẵn' },
+              { term: 'convenience stores', meaning: 'cửa hàng tiện lợi' },
+            ],
+            18,
+            '`There are not many + danh từ số nhiều` diễn đạt số lượng ít; `so` nêu kết quả của điều đó.'
+          ),
+          dialogue(
+            'dining-food-type',
+            'What type of food do you enjoy eating, Western or Asian?',
+            "I'm interested in Asian food. Western food is not my thing.",
+            'Bạn thích ăn loại món nào, món Âu hay món Á?',
+            'Tôi thích món Á. Món Âu không hợp gu của tôi.',
+            [
+              { term: 'interested in', meaning: 'quan tâm / yêu thích' },
+              { term: 'Asian food', meaning: 'món ăn châu Á' },
+              { term: 'not my thing', meaning: 'không phải sở thích / gu của tôi' },
+            ],
+            30,
+            '`Be interested in + danh từ` diễn đạt sở thích; `not my thing` là cách nói tự nhiên về điều không hợp gu.'
+          ),
+          dialogue(
+            'dining-cost',
+            'How much do you usually pay when you eat out?',
+            "It's not very expensive, just around five dollars for each meal.",
+            'Bạn thường trả bao nhiêu khi ăn ngoài?',
+            'Không đắt lắm, chỉ khoảng năm đô la cho mỗi bữa.',
+            [
+              { term: 'not very expensive', meaning: 'không quá đắt' },
+              { term: 'around', meaning: 'khoảng' },
+              { term: 'for each meal', meaning: 'cho mỗi bữa ăn' },
+            ],
+            39,
+            '`Around` đứng trước con số để nói “khoảng”; `for each meal` chỉ chi phí cho mỗi bữa.'
+          ),
+          dialogue(
+            'dining-spicy-food',
+            'Do you enjoy spicy food?',
+            'Yes, I do, especially on cold days.',
+            'Bạn có thích đồ ăn cay không?',
+            'Có, đặc biệt là vào những ngày lạnh.',
+            [
+              { term: 'spicy food', meaning: 'đồ ăn cay' },
+              { term: 'especially', meaning: 'đặc biệt là' },
+              { term: 'on cold days', meaning: 'vào những ngày lạnh' },
+            ],
+            46,
+            'Với câu hỏi bắt đầu bằng `Do you...?`, có thể trả lời ngắn `Yes, I do`; `especially` dùng để nhấn mạnh.'
+          ),
+          dialogue(
+            'dining-servers',
+            'Are the servers there friendly to you?',
+            'Yes, they are. Most of them are really helpful.',
+            'Nhân viên phục vụ ở đó có thân thiện với bạn không?',
+            'Có. Hầu hết họ đều rất nhiệt tình.',
+            [
+              { term: 'server', meaning: 'nhân viên phục vụ bàn' },
+              { term: 'most of them', meaning: 'hầu hết trong số họ' },
+              { term: 'helpful', meaning: 'nhiệt tình / sẵn lòng giúp đỡ' },
+            ],
+            53,
+            '`Most of them` có nghĩa là “hầu hết trong số họ”; `helpful` mô tả người sẵn lòng giúp đỡ.'
+          ),
+          dialogue(
+            'dining-italian-food',
+            'Have you ever tried Italian food?',
+            "Yes, at least once when I was in my friend's wedding party.",
+            'Bạn đã từng thử món Ý chưa?',
+            'Rồi, ít nhất một lần khi tôi dự tiệc cưới của bạn mình.',
+            [
+              { term: 'Have you ever tried', meaning: 'Bạn đã từng thử ... chưa?' },
+              { term: 'at least once', meaning: 'ít nhất một lần' },
+              { term: 'wedding party', meaning: 'tiệc cưới' },
+            ],
+            60,
+            '`Have you ever + quá khứ phân từ...?` hỏi về trải nghiệm; `at least once` nhấn mạnh đã xảy ra ít nhất một lần.'
+          ),
+          dialogue(
+            'dining-calories',
+            'Are you concerned about calories when eating out?',
+            "Yes, I am. I'm on a diet now, so this really matters to me.",
+            'Bạn có quan tâm đến lượng calo khi ăn ngoài không?',
+            'Có. Tôi đang ăn kiêng, nên điều này thực sự quan trọng với tôi.',
+            [
+              { term: 'concerned about calories', meaning: 'quan tâm đến lượng calo' },
+              { term: 'be on a diet', meaning: 'đang ăn kiêng' },
+              { term: 'matter to me', meaning: 'quan trọng với tôi' },
+            ],
+            68,
+            '`Be concerned about + danh từ` diễn đạt sự quan tâm; `matter to me` có nghĩa là điều gì đó quan trọng với tôi.'
+          ),
+          dialogue(
+            'dining-fast-food-and-alcohol',
+            "Are fast food restaurants like KFC or McDonald's famous in your country?\nDo you often drink alcohol when eating out?",
+            'Yes, they are. The youth in my country are big fans of fast food.\nNo, not often, just when I have parties with my friends.',
+            'Các nhà hàng thức ăn nhanh như KFC hay McDonald’s có nổi tiếng ở nước bạn không?\nBạn có thường uống đồ uống có cồn khi ăn ngoài không?',
+            'Có. Giới trẻ ở nước tôi rất mê thức ăn nhanh.\nKhông thường xuyên, chỉ khi tôi dự tiệc cùng bạn bè.',
+            [
+              { term: 'fast food restaurants', meaning: 'nhà hàng thức ăn nhanh' },
+              { term: 'big fans of', meaning: 'rất yêu thích / rất mê' },
+              { term: 'drink alcohol', meaning: 'uống đồ uống có cồn' },
+            ],
+            76,
+            '`Be a big fan of + danh từ` nghĩa là rất yêu thích điều gì; `just when...` giới hạn thời điểm xảy ra.'
+          ),
+        ],
+      },
+    ],
+    flashcards: [
+      { term: 'eat out', meaning: 'ăn ngoài / đi ăn tiệm' },
+      { term: 'hang out with', meaning: 'tụ tập / đi chơi cùng' },
+      { term: 'neighborhood', meaning: 'khu vực lân cận / khu tôi ở' },
+      { term: 'deli', meaning: 'quầy đồ ăn chế biến sẵn' },
+      { term: 'not my thing', meaning: 'không phải sở thích / gu của tôi' },
+      { term: 'server', meaning: 'nhân viên phục vụ bàn' },
+      { term: 'concerned about calories', meaning: 'quan tâm đến lượng calo' },
+      { term: 'be on a diet', meaning: 'đang ăn kiêng' },
+      { term: 'big fans of', meaning: 'rất yêu thích / rất mê' },
+    ],
+    practiceQuestions: [
+      {
+        id: 'eat-out',
+        kind: 'choice',
+        prompt: 'At weekends, my friends and I often ____ together.',
+        promptVi: 'Vào cuối tuần, tôi và bạn bè thường cùng nhau đi ăn ngoài.',
+        answer: 'eat out',
+        choices: ['eat out', 'eat outside', 'eat up', 'eat away'],
+        explanation: '`Eat out` nghĩa là ăn ở nhà hàng hoặc quán ăn, không phải tự nấu ở nhà.',
+      },
+      {
+        id: 'hang-out-with',
+        kind: 'fill',
+        prompt: 'I like to ____ my friends after class.',
+        promptVi: 'Tôi thích đi chơi cùng bạn bè sau giờ học.',
+        answer: 'hang out with',
+        explanation: '`Hang out with someone` nghĩa là dành thời gian thư giãn hoặc đi chơi cùng người đó.',
+      },
+      {
+        id: 'neighborhood',
+        kind: 'choice',
+        prompt: 'There are several cafés in my ____.',
+        promptVi: 'Có vài quán cà phê trong khu vực lân cận nhà tôi.',
+        answer: 'neighborhood',
+        choices: ['neighborhood', 'deli', 'server', 'menu'],
+        explanation: '`Neighborhood` là khu vực xung quanh nơi một người sống.',
+      },
+      {
+        id: 'deli',
+        kind: 'fill',
+        prompt: 'The convenience store has a ____ with sandwiches and ready-made food.',
+        promptVi: 'Cửa hàng tiện lợi có quầy đồ ăn chế biến sẵn với bánh mì và thức ăn làm sẵn.',
+        answer: 'deli',
+        explanation: '`Deli` là quầy hoặc cửa hàng bán thức ăn đã chế biến sẵn.',
+      },
+      {
+        id: 'not-my-thing',
+        kind: 'choice',
+        prompt: 'You do not enjoy Western food. What is a natural way to say that?',
+        promptVi: 'Bạn không thích món Âu. Cách nói tự nhiên nào phù hợp?',
+        answer: "It's not my thing.",
+        choices: ["It's not my thing.", "It's not my things.", "It doesn't my thing.", "I not thing."],
+        explanation: '`It’s not my thing` diễn đạt điều gì đó không hợp sở thích hoặc gu của mình.',
+      },
+      {
+        id: 'servers',
+        kind: 'choice',
+        prompt: 'The ____ at the restaurant were friendly and helpful.',
+        promptVi: 'Những nhân viên phục vụ ở nhà hàng thân thiện và nhiệt tình.',
+        answer: 'servers',
+        choices: ['servers', 'neighbors', 'chefs', 'guests'],
+        explanation: '`Servers` là nhân viên phục vụ khách tại nhà hàng.',
+      },
+      {
+        id: 'concerned-about-calories',
+        kind: 'fill',
+        prompt: "I'm ____ when I choose what to eat.",
+        promptVi: 'Tôi quan tâm đến lượng calo khi chọn món.',
+        answer: 'concerned about calories',
+        explanation: '`Be concerned about calories` nghĩa là quan tâm hoặc để ý đến lượng calo.',
+      },
+      {
+        id: 'be-on-a-diet',
+        kind: 'choice',
+        prompt: 'Which phrase means “đang ăn kiêng”?',
+        promptVi: 'Cụm từ nào có nghĩa là “đang ăn kiêng”?',
+        answer: 'be on a diet',
+        choices: ['be on a diet', 'be in a diet', 'make a diet', 'do a calories'],
+        explanation: 'Cụm từ cố định là `be on a diet`.',
+      },
+      {
+        id: 'big-fans-of',
+        kind: 'fill',
+        prompt: 'The youth in my country are ____ fast food.',
+        promptVi: 'Giới trẻ ở nước tôi rất mê thức ăn nhanh.',
+        answer: 'big fans of',
+        explanation: '`Be big fans of + danh từ` nghĩa là rất yêu thích hoặc rất mê điều gì.',
       },
     ],
   },

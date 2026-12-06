@@ -4,7 +4,7 @@ import EnglishLab from '@/components/EnglishLab';
 export const metadata: Metadata = {
   title: 'English Lab | Nguyễn Công Thành',
   description:
-    'Không gian học tiếng Anh tương tác: hội thoại du lịch, luyện nghe nhại, chép từ và trò chơi phản xạ.',
+    'Không gian học tiếng Anh tương tác: hội thoại du lịch, nhà hàng, luyện nghe nhại, chép từ và trò chơi phản xạ.',
 };
 
 export default function EnglishLabPage() {

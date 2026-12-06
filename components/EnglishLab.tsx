@@ -14,6 +14,10 @@ import {
 import MemberAccount from '@/components/MemberAccount';
 import LabMemberProgress, { useLabProgress } from '@/components/LabMemberProgress';
 import MemberDownloadButton from '@/components/MemberDownloadButton';
+import {
+  EnglishLabRestaurantFlashcards,
+  EnglishLabRestaurantPractice,
+} from '@/components/EnglishLabRestaurantActivities';
 
 type LabMode = 'notebook' | 'shadowing' | 'dictation' | 'games';
 
@@ -101,6 +105,8 @@ export default function EnglishLab() {
   const [dialogueIndex, setDialogueIndex] = useState(0);
   const [videoStart, setVideoStart] = useState<number | null>(null);
   const [speechError, setSpeechError] = useState('');
+  const [speechAccent, setSpeechAccent] = useState<'en-US' | 'en-GB'>('en-US');
+  const [speechRate, setSpeechRate] = useState<0.75 | 1>(1);
   const [recording, setRecording] = useState(false);
   const [recordingError, setRecordingError] = useState('');
   const [audioUrl, setAudioUrl] = useState('');
@@ -122,6 +128,7 @@ export default function EnglishLab() {
   const audioUrlRef = useRef('');
 
   const topic: EnglishTopic = englishTopics[topicIndex] ?? englishTopics[0];
+  const isRestaurantTopic = topic.id === 'restaurant-dining';
   const progress = useLabProgress('english', topic.id);
   const scenario = topic.scenarios[scenarioIndex] ?? topic.scenarios[0];
   const currentDialogue = scenario.dialogues[dialogueIndex] ?? scenario.dialogues[0];
@@ -165,6 +172,8 @@ export default function EnglishLab() {
     new RegExp(escapeRegExp(dictation.target), 'i'),
     '________'
   );
+  const activeSpeechAccent = isRestaurantTopic ? speechAccent : 'en-US';
+  const activeSpeechRate = isRestaurantTopic ? speechRate : 1;
   useEffect(() => {
     if (activeMode !== 'games' || scenarioChoice !== null) return;
 
@@ -195,7 +204,7 @@ export default function EnglishLab() {
     []
   );
 
-  const speak = (text: string, rate = 1) => {
+  const speak = (text: string, rate: number = activeSpeechRate) => {
     setSpeechError('');
     if (!('speechSynthesis' in window)) {
       setSpeechError('Trình duyệt này chưa hỗ trợ phát âm tự động.');
@@ -204,12 +213,12 @@ export default function EnglishLab() {
 
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = 'en-US';
+    utterance.lang = activeSpeechAccent;
     utterance.rate = rate;
-    const americanVoice = window.speechSynthesis
+    const selectedVoice = window.speechSynthesis
       .getVoices()
-      .find((voice) => voice.lang.toLowerCase() === 'en-us');
-    if (americanVoice) utterance.voice = americanVoice;
+      .find((voice) => voice.lang.toLowerCase() === activeSpeechAccent.toLowerCase());
+    if (selectedVoice) utterance.voice = selectedVoice;
     utterance.onerror = () => setSpeechError('Không thể phát âm thanh. Vui lòng thử lại.');
     window.speechSynthesis.speak(utterance);
   };
@@ -478,6 +487,45 @@ export default function EnglishLab() {
         ))}
       </nav>
 
+      {isRestaurantTopic && (
+        <section
+          aria-label="Cài đặt giọng đọc"
+          className="mt-4 flex flex-wrap items-end gap-3 rounded-2xl border border-slate-200 bg-white/80 p-4 dark:border-slate-800 dark:bg-[#0A192F]/80"
+        >
+          <div>
+            <label htmlFor="restaurant-voice-accent" className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">
+              Giọng đọc
+            </label>
+            <select
+              id="restaurant-voice-accent"
+              value={speechAccent}
+              onChange={(event) => setSpeechAccent(event.target.value === 'en-GB' ? 'en-GB' : 'en-US')}
+              className="min-h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-800 dark:border-slate-700 dark:bg-[#0A192F] dark:text-slate-100"
+            >
+              <option value="en-US">Anh-Mỹ (US)</option>
+              <option value="en-GB">Anh-Anh (UK)</option>
+            </select>
+          </div>
+          <div>
+            <label htmlFor="restaurant-voice-rate" className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">
+              Tốc độ đọc
+            </label>
+            <select
+              id="restaurant-voice-rate"
+              value={speechRate}
+              onChange={(event) => setSpeechRate(event.target.value === '0.75' ? 0.75 : 1)}
+              className="min-h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-800 dark:border-slate-700 dark:bg-[#0A192F] dark:text-slate-100"
+            >
+              <option value={0.75}>Chậm · 0.75x</option>
+              <option value={1}>Thường · 1.0x</option>
+            </select>
+          </div>
+          <p className="pb-2 text-xs text-slate-500 dark:text-slate-400">
+            Áp dụng cho các nút nghe phát âm trong chủ đề này.
+          </p>
+        </section>
+      )}
+
       <section
         aria-live="polite"
         className="mt-4 flex items-center gap-3 rounded-2xl border border-sky-200 bg-sky-50/80 px-4 py-3 dark:border-sky-900/70 dark:bg-sky-950/25 sm:gap-5 sm:px-5"
@@ -501,7 +549,7 @@ export default function EnglishLab() {
         <section className="mt-7 grid items-start gap-5 lg:grid-cols-[260px_minmax(0,1fr)]">
           <aside className={cardClass}>
             <h2 className="text-sm font-bold uppercase tracking-wider text-slate-800 dark:text-slate-100">
-              10 chặng hành trình
+              {topic.scenarios.length} chặng luyện tập
             </h2>
             <div className="mt-4 grid grid-cols-2 gap-2 lg:grid-cols-1">
               {topic.scenarios.map((item, index) => (
@@ -568,26 +616,36 @@ export default function EnglishLab() {
                       <p className="font-mono text-[10px] text-slate-500 dark:text-slate-400">
                         ĐỐI THOẠI {String(index + 1).padStart(2, '0')}
                       </p>
-                      <button
-                        type="button"
-                        onClick={() => speak(`${item.question} ${item.answer}`)}
-                        className="text-xs font-semibold text-sky-700 hover:text-sky-900 dark:text-sky-300 dark:hover:text-white"
-                      >
-                        🔊 Nghe phát âm
-                      </button>
+                      <div className="flex flex-wrap items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={() => speak(`${item.question} ${item.answer}`)}
+                          className="text-xs font-semibold text-sky-700 hover:text-sky-900 dark:text-sky-300 dark:hover:text-white"
+                        >
+                          🔊 Nghe phát âm
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setVideoStart(item.startTime)}
+                          className="text-xs font-semibold text-slate-600 hover:text-sky-700 dark:text-slate-300 dark:hover:text-sky-300"
+                          aria-label={`Phát video từ ${Math.floor(item.startTime / 60)} phút ${item.startTime % 60} giây`}
+                        >
+                          ▶ {Math.floor(item.startTime / 60)}:{String(item.startTime % 60).padStart(2, '0')}
+                        </button>
+                      </div>
                     </div>
-                    <p className="mt-3 text-base font-semibold leading-relaxed text-slate-900 dark:text-white sm:text-lg">
+                    <p className="mt-3 whitespace-pre-line text-base font-semibold leading-relaxed text-slate-900 dark:text-white sm:text-lg">
                       <span className="text-sky-700 dark:text-sky-300">Q:</span>{' '}
                       {highlightVocabulary(item.question, item)}
                     </p>
-                    <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                    <p className="mt-1 whitespace-pre-line text-xs leading-relaxed text-slate-500 dark:text-slate-400">
                       {item.questionVi}
                     </p>
-                    <p className="mt-3 text-base leading-relaxed text-slate-800 dark:text-slate-100 sm:text-lg">
+                    <p className="mt-3 whitespace-pre-line text-base leading-relaxed text-slate-800 dark:text-slate-100 sm:text-lg">
                       <span className="font-semibold text-emerald-700 dark:text-emerald-300">A:</span>{' '}
                       {highlightVocabulary(item.answer, item)}
                     </p>
-                    <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                    <p className="mt-1 whitespace-pre-line text-xs leading-relaxed text-slate-500 dark:text-slate-400">
                       {item.answerVi}
                     </p>
                     <div className="mt-3 flex flex-wrap gap-1.5">
@@ -601,6 +659,12 @@ export default function EnglishLab() {
                         </span>
                       ))}
                     </div>
+                    {item.explanation && (
+                      <p className="mt-3 rounded-lg border-l-2 border-sky-400 bg-sky-50/80 px-3 py-2 text-xs leading-relaxed text-sky-900 dark:bg-sky-950/30 dark:text-sky-200">
+                        <span className="font-semibold">Mẫu câu hay: </span>
+                        {item.explanation}
+                      </p>
+                    )}
                   </article>
                 ))}
               </div>
@@ -610,6 +674,10 @@ export default function EnglishLab() {
                 </p>
               )}
             </article>
+
+            {topic.flashcards && (
+              <EnglishLabRestaurantFlashcards flashcards={topic.flashcards} />
+            )}
 
             {videoStart !== null && (
               <article className={cardClass}>
@@ -667,12 +735,20 @@ export default function EnglishLab() {
                 </p>
                 <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">{currentDialogue.questionVi}</p>
                 <div className="mt-5 flex flex-wrap gap-2">
-                  <button type="button" onClick={() => speak(currentDialogue.question, 0.78)} className={secondaryButtonClass}>
-                    ▶ Nghe chậm
-                  </button>
-                  <button type="button" onClick={() => speak(currentDialogue.question)} className={secondaryButtonClass}>
-                    ▶ Nghe thường
-                  </button>
+                  {isRestaurantTopic ? (
+                    <button type="button" onClick={() => speak(currentDialogue.question)} className={secondaryButtonClass}>
+                      ▶ Nghe theo cài đặt
+                    </button>
+                  ) : (
+                    <>
+                      <button type="button" onClick={() => speak(currentDialogue.question, 0.78)} className={secondaryButtonClass}>
+                        ▶ Nghe chậm
+                      </button>
+                      <button type="button" onClick={() => speak(currentDialogue.question)} className={secondaryButtonClass}>
+                        ▶ Nghe thường
+                      </button>
+                    </>
+                  )}
                 </div>
               </div>
               <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-5 dark:border-emerald-900/70 dark:bg-emerald-950/25 sm:p-7">
@@ -684,12 +760,20 @@ export default function EnglishLab() {
                 </p>
                 <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">{currentDialogue.answerVi}</p>
                 <div className="mt-5 flex flex-wrap gap-2">
-                  <button type="button" onClick={() => speak(currentDialogue.answer, 0.78)} className={secondaryButtonClass}>
-                    ▶ Nghe chậm
-                  </button>
-                  <button type="button" onClick={() => speak(currentDialogue.answer)} className={secondaryButtonClass}>
-                    ▶ Nghe thường
-                  </button>
+                  {isRestaurantTopic ? (
+                    <button type="button" onClick={() => speak(currentDialogue.answer)} className={secondaryButtonClass}>
+                      ▶ Nghe theo cài đặt
+                    </button>
+                  ) : (
+                    <>
+                      <button type="button" onClick={() => speak(currentDialogue.answer, 0.78)} className={secondaryButtonClass}>
+                        ▶ Nghe chậm
+                      </button>
+                      <button type="button" onClick={() => speak(currentDialogue.answer)} className={secondaryButtonClass}>
+                        ▶ Nghe thường
+                      </button>
+                    </>
+                  )}
                 </div>
               </div>
             </div>
@@ -1021,6 +1105,14 @@ export default function EnglishLab() {
               </p>
             )}
           </article>
+
+          {topic.practiceQuestions && (
+            <EnglishLabRestaurantPractice
+              key={topic.id}
+              questions={topic.practiceQuestions}
+              saveCompleted={progress.saveCompleted}
+            />
+          )}
         </section>
       )}
     </div>
