@@ -346,7 +346,7 @@ export default function CncOperationLab() {
               href="/cnc-lab"
               className="font-mono text-xs text-sky-700 transition hover:text-sky-900 dark:text-sky-300 dark:hover:text-white"
             >
-              ← CNC &amp; Mastercam Lab
+              ← CNC &amp; Mastercam Interactive Lab
             </Link>
             <MemberAccount nextPath="/cnc-operation-lab" />
           </div>
