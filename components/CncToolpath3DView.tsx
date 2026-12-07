@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type * as THREE from 'three';
 import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import type { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type {
   MachineMode,
   MotionBlock,
@@ -26,11 +27,13 @@ interface CncToolpath3DViewProps {
   toolName: string;
   spindleDirection: -1 | 0 | 1;
   spindleSpeed: number | null;
+  coolant: boolean;
 }
 
 interface SceneResources {
   three: ThreeNamespace;
   scene: THREE.Scene;
+  environmentTexture: THREE.Texture;
   camera: THREE.PerspectiveCamera;
   renderer: THREE.WebGLRenderer;
   controls: OrbitControls;
@@ -38,6 +41,12 @@ interface SceneResources {
   spindle: THREE.Group;
   stock: THREE.Mesh;
   initialStock: THREE.Mesh | null;
+  coolantSpray: THREE.Group;
+  sparks: THREE.Group;
+  machiningMarks: THREE.Group;
+  drilledHoles: THREE.Group;
+  labels: THREE.Group;
+  cuttingLight: THREE.PointLight;
   rapidPath: THREE.Group;
   cuttingPath: THREE.Group;
   homePosition: THREE.Vector3;
@@ -225,35 +234,39 @@ function createTurningGeometry(
   const minZ = Math.min(-30, ...inStockZValues) - 3;
   const maxZ = 0;
   const stockRadius = Math.max(12, ...positions.map((position) => Math.abs(position.x) / 2)) + 3;
-  const radiusByZ = new Map<number, number>();
+  const sliceCount = 150;
+  const radii = Array.from({ length: sliceCount + 1 }, () => stockRadius);
+  const sliceZ = (index: number) => minZ + ((maxZ - minZ) * index) / sliceCount;
 
   visibleSegments.forEach((segment) => {
     if (segment.kind === 'rapid') return;
-    for (const point of [segment.start, segment.end]) {
-      if (point.z > maxZ || point.z < minZ) continue;
-      const z = Math.round(point.z * 10) / 10;
-      const radius = Math.max(0.5, Math.abs(point.x) / 2 + 0.25);
-      radiusByZ.set(z, Math.min(radiusByZ.get(z) ?? stockRadius, radius));
+    if (segment.start.z === segment.end.z) {
+      const nearest = Math.round(((segment.start.z - minZ) / (maxZ - minZ)) * sliceCount);
+      const radius = Math.max(0.5, Math.min(Math.abs(segment.start.x), Math.abs(segment.end.x)) / 2);
+      for (let index = Math.max(0, nearest - 1); index <= Math.min(sliceCount, nearest + 1); index += 1) {
+        radii[index] = Math.min(radii[index], radius);
+      }
+      return;
+    }
+    const lowZ = Math.max(minZ, Math.min(segment.start.z, segment.end.z));
+    const highZ = Math.min(maxZ, Math.max(segment.start.z, segment.end.z));
+    const lowIndex = Math.max(0, Math.ceil(((lowZ - minZ) / (maxZ - minZ)) * sliceCount));
+    const highIndex = Math.min(sliceCount, Math.floor(((highZ - minZ) / (maxZ - minZ)) * sliceCount));
+    for (let index = lowIndex; index <= highIndex; index += 1) {
+      const z = sliceZ(index);
+      const fraction = (z - segment.start.z) / (segment.end.z - segment.start.z);
+      const x = segment.start.x + (segment.end.x - segment.start.x) * fraction;
+      radii[index] = Math.min(radii[index], Math.max(0.5, Math.abs(x) / 2));
     }
   });
 
-  const stations = [...radiusByZ.entries()].sort(([first], [second]) => first - second);
-  const profile: THREE.Vector2[] = [
-    new three.Vector2(0, minZ),
-    new three.Vector2(stockRadius, minZ),
-  ];
-  let previousRadius = stockRadius;
-  for (const [z, radius] of stations) {
-    profile.push(new three.Vector2(previousRadius, z));
-    profile.push(new three.Vector2(radius, z));
-    previousRadius = radius;
-  }
-  profile.push(new three.Vector2(previousRadius, maxZ));
+  const profile: THREE.Vector2[] = [new three.Vector2(0, minZ)];
+  radii.forEach((radius, index) => profile.push(new three.Vector2(radius, sliceZ(index))));
   profile.push(new three.Vector2(0, maxZ));
 
   const geometry = new three.LatheGeometry(profile, 64);
   geometry.rotateX(Math.PI / 2);
-  return { geometry, minZ, maxZ, stockRadius };
+  return { geometry, minZ, maxZ, stockRadius, sliceCount };
 }
 
 function addLine(
@@ -286,8 +299,10 @@ function clearGroup(group: THREE.Group) {
         const mesh = object as THREE.Mesh | THREE.Line;
         mesh.geometry.dispose();
         const material = mesh.material;
-        if (Array.isArray(material)) material.forEach((item) => item.dispose());
-        else material.dispose();
+        const materials = Array.isArray(material) ? material : [material];
+        materials.forEach((item) => {
+          item.dispose();
+        });
       }
     });
   }
@@ -296,22 +311,91 @@ function clearGroup(group: THREE.Group) {
 function disposeScene(resources: SceneResources) {
   resources.controls.dispose();
   resources.renderer.dispose();
+  resources.environmentTexture.dispose();
   resources.scene.traverse((object) => {
-    if (object instanceof resources.three.Mesh || object instanceof resources.three.Line) {
-      object.geometry.dispose();
-      const materials = Array.isArray(object.material) ? object.material : [object.material];
-      materials.forEach((material) => material.dispose());
+    if (
+      object instanceof resources.three.Mesh ||
+      object instanceof resources.three.Line ||
+      object instanceof resources.three.Sprite
+    ) {
+      if ('geometry' in object) object.geometry.dispose();
+      const material = object.material;
+      const materials = Array.isArray(material) ? material : [material];
+      materials.forEach((item) => {
+        if ('map' in item && item.map instanceof resources.three.Texture) {
+          item.map.dispose();
+        }
+        item.dispose();
+      });
     }
   });
   resources.renderer.domElement.remove();
 }
 
+function addSceneLabel(
+  three: ThreeNamespace,
+  group: THREE.Group,
+  text: string,
+  position: THREE.Vector3
+) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 128;
+  const context = canvas.getContext('2d');
+  if (!context) return;
+  context.fillStyle = 'rgba(7, 17, 30, 0.88)';
+  context.strokeStyle = '#38bdf8';
+  context.lineWidth = 5;
+  context.beginPath();
+  context.roundRect(8, 8, 496, 112, 22);
+  context.fill();
+  context.stroke();
+  context.font = 'bold 42px Arial, sans-serif';
+  context.textAlign = 'center';
+  context.textBaseline = 'middle';
+  context.fillStyle = '#e0f2fe';
+  context.fillText(text, 256, 64, 460);
+  const texture = new three.CanvasTexture(canvas);
+  texture.colorSpace = three.SRGBColorSpace;
+  const sprite = new three.Sprite(
+    new three.SpriteMaterial({ map: texture, transparent: true, depthTest: false })
+  );
+  sprite.position.copy(position);
+  sprite.scale.set(22, 5.5, 1);
+  group.add(sprite);
+}
+
+function createEffectParticles(
+  three: ThreeNamespace,
+  group: THREE.Group,
+  count: number,
+  color: number,
+  radius: number
+) {
+  const material = new three.MeshBasicMaterial({
+    color,
+    transparent: true,
+    opacity: 0.85,
+    depthWrite: false,
+  });
+  for (let index = 0; index < count; index += 1) {
+    const particle = new three.Mesh(
+      new three.SphereGeometry(radius * (0.55 + (index % 3) * 0.2), 8, 6),
+      material
+    );
+    particle.userData.phase = (index / count) * Math.PI * 2;
+    group.add(particle);
+  }
+}
+
 function buildScene(
   three: ThreeNamespace,
   OrbitControlsClass: typeof OrbitControls,
+  RoomEnvironmentClass: typeof RoomEnvironment,
   mount: HTMLDivElement,
   machine: MachineMode,
-  initialPosition: Position
+  initialPosition: Position,
+  blocks: MotionBlock[]
 ): SceneResources {
   const scene = new three.Scene();
   scene.background = new three.Color('#06101e');
@@ -323,26 +407,56 @@ function buildScene(
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = three.PCFShadowMap;
   renderer.outputColorSpace = three.SRGBColorSpace;
+  renderer.toneMapping = three.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 0.9;
   mount.appendChild(renderer.domElement);
+  const pmremGenerator = new three.PMREMGenerator(renderer);
+  const roomEnvironment = new RoomEnvironmentClass();
+  const environmentTexture = pmremGenerator.fromScene(roomEnvironment, 0.04).texture;
+  scene.environment = environmentTexture;
+  scene.environmentIntensity = 0.72;
+  roomEnvironment.traverse((object) => {
+    if (object instanceof three.Mesh) {
+      object.geometry.dispose();
+      const materials = Array.isArray(object.material) ? object.material : [object.material];
+      materials.forEach((material) => material.dispose());
+    }
+  });
+  pmremGenerator.dispose();
 
   const controls = new OrbitControlsClass(camera, renderer.domElement);
   controls.enableDamping = true;
   controls.dampingFactor = 0.08;
   controls.target.set(0, 0, 0);
 
-  scene.add(new three.HemisphereLight(0xc9e7ff, 0x172033, 2.1));
-  const keyLight = new three.DirectionalLight(0xffffff, 3.2);
+  scene.add(new three.AmbientLight(0xb9c9d8, 1.25));
+  const keyLight = new three.DirectionalLight(0xfff1d6, 3.2);
   keyLight.position.set(65, 75, 110);
   keyLight.castShadow = true;
+  keyLight.shadow.mapSize.set(2048, 2048);
+  keyLight.shadow.camera.left = -80;
+  keyLight.shadow.camera.right = 80;
+  keyLight.shadow.camera.top = 80;
+  keyLight.shadow.camera.bottom = -80;
+  keyLight.shadow.bias = -0.00015;
+  keyLight.shadow.radius = 4;
   scene.add(keyLight);
-  const fillLight = new three.DirectionalLight(0x55aaff, 1.2);
+  const fillLight = new three.DirectionalLight(0xa6d7ff, 1.9);
   fillLight.position.set(-80, -45, 30);
+  fillLight.castShadow = true;
+  fillLight.shadow.mapSize.set(1024, 1024);
+  fillLight.shadow.bias = -0.0002;
+  fillLight.shadow.radius = 4;
   scene.add(fillLight);
   scene.add(new three.AxesHelper(28));
 
   const grid = new three.GridHelper(100, 40, 0x31516d, 0x1e344a);
-  grid.rotation.x = Math.PI / 2;
-  grid.position.z = machine === 'lathe' ? -20 : -14;
+  if (machine === 'lathe') {
+    grid.position.y = -55;
+  } else {
+    grid.rotation.x = Math.PI / 2;
+    grid.position.z = -14;
+  }
   scene.add(grid);
 
   const spindle = new three.Group();
@@ -351,44 +465,122 @@ function buildScene(
   scene.add(tool);
   const rapidPath = new three.Group();
   const cuttingPath = new three.Group();
-  scene.add(rapidPath, cuttingPath);
+  const machiningMarks = new three.Group();
+  const drilledHoles = new three.Group();
+  const coolantSpray = new three.Group();
+  const sparks = new three.Group();
+  const labels = new three.Group();
+  createEffectParticles(three, coolantSpray, 10, 0x7dd3fc, 0.28);
+  createEffectParticles(three, sparks, 10, 0xfbbf24, 0.2);
+  const cuttingLight = new three.PointLight(0x93dfff, 0, 28, 1.7);
+  scene.add(
+    rapidPath,
+    cuttingPath,
+    machiningMarks,
+    drilledHoles,
+    coolantSpray,
+    sparks,
+    labels,
+    cuttingLight
+  );
 
   const metal = new three.MeshStandardMaterial({
-    color: 0x8ba7bd,
-    metalness: 0.82,
-    roughness: 0.24,
+    color: 0xd1d5db,
+    metalness: 0.85,
+    roughness: 0.25,
   });
   let stock: THREE.Mesh;
   let initialStock: THREE.Mesh | null = null;
+  let machineExtent = 50;
+  let latheRadius = 15;
 
   if (machine === 'lathe') {
-    const initial = createTurningGeometry(three, [], []);
-    const chuckRadius = initial.stockRadius * 0.72;
+    const initial = createTurningGeometry(three, blocks, []);
+    latheRadius = initial.stockRadius;
+    machineExtent = Math.max(initial.stockRadius, Math.abs(initial.minZ));
+    const chuckRadius = initial.stockRadius * 1.25;
     const chuckLength = 12;
-    const chuckCenter = initial.maxZ + chuckLength / 2 - 3;
+    const chuckCenter = initial.maxZ + chuckLength / 2;
+    const castIron = new three.MeshStandardMaterial({
+      color: 0x475569,
+      metalness: 0.35,
+      roughness: 0.78,
+    });
+    const chuckSteel = new three.MeshStandardMaterial({
+      color: 0x334155,
+      metalness: 0.78,
+      roughness: 0.3,
+    });
+    const jawSteel = new three.MeshStandardMaterial({
+      color: 0x9ca3af,
+      metalness: 0.82,
+      roughness: 0.27,
+    });
+    const latheBed = new three.Mesh(
+      new three.BoxGeometry(chuckRadius * 3.2, 8, Math.abs(initial.minZ) + 32),
+      castIron
+    );
+    latheBed.position.set(0, -chuckRadius - 7, initial.minZ / 2);
+    latheBed.castShadow = true;
+    latheBed.receiveShadow = true;
+    scene.add(latheBed);
+    const carriageRail = new three.Mesh(
+      new three.BoxGeometry(chuckRadius * 2.7, 5, Math.abs(initial.minZ) + 20),
+      new three.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.84, roughness: 0.25 })
+    );
+    carriageRail.position.set(0, -chuckRadius - 2, initial.minZ / 2);
+    scene.add(carriageRail);
     const chuck = new three.Mesh(
       new three.CylinderGeometry(chuckRadius, chuckRadius, chuckLength, 48),
-      new three.MeshStandardMaterial({ color: 0x3c4a59, metalness: 0.72, roughness: 0.32 })
+      chuckSteel
     );
     chuck.rotation.x = Math.PI / 2;
     chuck.position.z = chuckCenter;
     chuck.castShadow = true;
     spindle.add(chuck);
+    const chuckFace = new three.Mesh(
+      new three.CylinderGeometry(chuckRadius * 0.94, chuckRadius * 0.94, 1.2, 48),
+      new three.MeshStandardMaterial({ color: 0x475569, metalness: 0.84, roughness: 0.24 })
+    );
+    chuckFace.rotation.x = Math.PI / 2;
+    chuckFace.position.z = chuckCenter - chuckLength / 2 + 0.6;
+    spindle.add(chuckFace);
 
     for (let index = 0; index < 3; index += 1) {
       const angle = (index / 3) * Math.PI * 2;
-      const jaw = new three.Mesh(
-        new three.BoxGeometry(5, 4, 9),
-        new three.MeshStandardMaterial({ color: 0x9ca3af, metalness: 0.76, roughness: 0.28 })
+      const jawGroup = new three.Group();
+      jawGroup.position.set(
+        Math.cos(angle) * chuckRadius * 0.86,
+        Math.sin(angle) * chuckRadius * 0.86,
+        chuckCenter + 2.5
       );
-      jaw.position.set(
-        Math.cos(angle) * chuckRadius * 0.48,
-        Math.sin(angle) * chuckRadius * 0.48,
-        chuckCenter - 1
-      );
-      jaw.rotation.z = angle;
+      jawGroup.rotation.z = angle;
+      const jaw = new three.Mesh(new three.BoxGeometry(8, 4, 9), jawSteel);
       jaw.castShadow = true;
-      spindle.add(jaw);
+      jawGroup.add(jaw);
+      const step = new three.Mesh(
+        new three.BoxGeometry(3.2, 3.2, 4),
+        jawSteel
+      );
+      step.position.set(-2.8, 0, -6.5);
+      step.castShadow = true;
+      jawGroup.add(step);
+      spindle.add(jawGroup);
+    }
+
+    for (let index = 0; index < 3; index += 1) {
+      const angle = (index / 3) * Math.PI * 2;
+      const slot = new three.Mesh(
+        new three.BoxGeometry(chuckRadius * 0.66, 0.35, 0.12),
+        new three.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.35, roughness: 0.65 })
+      );
+      slot.position.set(
+        Math.cos(angle) * chuckRadius * 0.82,
+        Math.sin(angle) * chuckRadius * 0.82,
+        chuckCenter - chuckLength / 2 + 0.7
+      );
+      slot.rotation.z = angle;
+      spindle.add(slot);
     }
 
     const initialGeometry = createTurningGeometry(three, [], []);
@@ -400,11 +592,13 @@ function buildScene(
         64
       ),
       new three.MeshStandardMaterial({
-        color: 0x38bdf8,
+        color: 0x9ca3af,
         transparent: true,
-        opacity: 0.1,
+        opacity: 0.045,
         depthWrite: false,
-        metalness: 0.5,
+        metalness: 0.75,
+        roughness: 0.3,
+        wireframe: true,
       })
     );
     initialCylinder.rotation.x = Math.PI / 2;
@@ -420,19 +614,34 @@ function buildScene(
 
     const holder = new three.Mesh(
       new three.BoxGeometry(10, 7, 6),
-      new three.MeshStandardMaterial({ color: 0x374151, metalness: 0.5, roughness: 0.42 })
+      new three.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.68, roughness: 0.36 })
     );
     holder.position.set(5, 0, 0);
+    holder.castShadow = true;
     tool.add(holder);
+    const turret = new three.Mesh(
+      new three.CylinderGeometry(8, 8, 5, 8),
+      new three.MeshStandardMaterial({ color: 0x475569, metalness: 0.62, roughness: 0.42 })
+    );
+    turret.position.set(8, -8, 0);
+    turret.rotation.z = Math.PI / 8;
+    turret.castShadow = true;
+    tool.add(turret);
+    const insertShape = new three.Shape();
+    insertShape.moveTo(-1, 0);
+    insertShape.lineTo(1.6, 1.35);
+    insertShape.lineTo(1.6, -1.35);
+    insertShape.closePath();
     const insert = new three.Mesh(
-      new three.TetrahedronGeometry(2.2),
+      new three.ExtrudeGeometry(insertShape, { depth: 1.6, bevelEnabled: true, bevelSize: 0.15, bevelThickness: 0.12 }),
       new three.MeshStandardMaterial({
-        color: 0xfbbf24,
-        emissive: 0x75510d,
-        metalness: 0.62,
-        roughness: 0.25,
+        color: 0xeab308,
+        metalness: 0.72,
+        roughness: 0.24,
       })
     );
+    insert.position.z = -0.8;
+    insert.castShadow = true;
     tool.add(insert);
 
     const axisGeometry = new three.BufferGeometry().setFromPoints([
@@ -444,16 +653,30 @@ function buildScene(
       new three.LineDashedMaterial({ color: 0x9ca3af, dashSize: 2, gapSize: 1.5 })
     ));
   } else {
+    const castIron = new three.MeshStandardMaterial({
+      color: 0x475569,
+      metalness: 0.4,
+      roughness: 0.74,
+    });
     const bed = new three.Mesh(
       new three.BoxGeometry(90, 90, 10),
-      new three.MeshStandardMaterial({ color: 0x334155, metalness: 0.62, roughness: 0.4 })
+      castIron
     );
     bed.position.z = -20;
     bed.receiveShadow = true;
     scene.add(bed);
+    const column = new three.Mesh(new three.BoxGeometry(18, 24, 66), castIron);
+    column.position.set(25, -40, 13);
+    column.castShadow = true;
+    column.receiveShadow = true;
+    scene.add(column);
+    const crossBeam = new three.Mesh(new three.BoxGeometry(72, 18, 14), castIron);
+    crossBeam.position.set(25, -40, 48);
+    crossBeam.castShadow = true;
+    scene.add(crossBeam);
     const table = new three.Mesh(
       new three.BoxGeometry(78, 78, 5),
-      new three.MeshStandardMaterial({ color: 0x64748b, metalness: 0.65, roughness: 0.32 })
+      new three.MeshStandardMaterial({ color: 0x64748b, metalness: 0.82, roughness: 0.28 })
     );
     table.position.z = -12.5;
     table.receiveShadow = true;
@@ -467,13 +690,37 @@ function buildScene(
       scene.add(slot);
     }
 
-    const stockMaterial = new three.MeshPhysicalMaterial({
-      color: 0x38bdf8,
-      transparent: true,
-      opacity: 0.34,
-      roughness: 0.27,
-      metalness: 0.2,
-      depthWrite: false,
+    const viseBase = new three.Mesh(
+      new three.BoxGeometry(68, 58, 4),
+      new three.MeshStandardMaterial({ color: 0x334155, metalness: 0.68, roughness: 0.38 })
+    );
+    viseBase.position.set(25, 25, -6);
+    viseBase.castShadow = true;
+    viseBase.receiveShadow = true;
+    scene.add(viseBase);
+    const viseJawMaterial = new three.MeshStandardMaterial({
+      color: 0x94a3b8,
+      metalness: 0.78,
+      roughness: 0.3,
+    });
+    for (const x of [-2.5, 52.5]) {
+      const jaw = new three.Mesh(new three.BoxGeometry(5, 54, 11), viseJawMaterial);
+      jaw.position.set(x, 25, 1.5);
+      jaw.castShadow = true;
+      jaw.receiveShadow = true;
+      scene.add(jaw);
+      const jawCap = new three.Mesh(
+        new three.BoxGeometry(5.3, 54, 1.2),
+        new three.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.85, roughness: 0.24 })
+      );
+      jawCap.position.set(x, 25, 7.6);
+      scene.add(jawCap);
+    }
+
+    const stockMaterial = new three.MeshStandardMaterial({
+      color: 0xb8c3ce,
+      metalness: 0.85,
+      roughness: 0.25,
     });
     stock = new three.Mesh(new three.BoxGeometry(50, 50, 12), stockMaterial);
     stock.position.set(25, 25, -6);
@@ -482,18 +729,33 @@ function buildScene(
     scene.add(stock);
     const edges = new three.LineSegments(
       new three.EdgesGeometry(stock.geometry),
-      new three.LineBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.8 })
+      new three.LineBasicMaterial({ color: 0xcbd5e1, transparent: true, opacity: 0.42 })
     );
     edges.position.copy(stock.position);
     scene.add(edges);
 
     const spindleHousing = new three.Mesh(
       new three.CylinderGeometry(5.5, 5.5, 20, 32),
-      new three.MeshStandardMaterial({ color: 0x596a7a, metalness: 0.7, roughness: 0.3 })
+      castIron
     );
     spindleHousing.rotation.x = Math.PI / 2;
     spindleHousing.position.z = 17;
     tool.add(spindleHousing);
+    const bt40Taper = new three.Mesh(
+      new three.CylinderGeometry(4.2, 2.4, 8, 32),
+      new three.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.8, roughness: 0.28 })
+    );
+    bt40Taper.rotation.x = Math.PI / 2;
+    bt40Taper.position.z = 16;
+    bt40Taper.castShadow = true;
+    tool.add(bt40Taper);
+    const holderFlange = new three.Mesh(
+      new three.CylinderGeometry(4.4, 4.4, 2, 32),
+      new three.MeshStandardMaterial({ color: 0x334155, metalness: 0.82, roughness: 0.24 })
+    );
+    holderFlange.rotation.x = Math.PI / 2;
+    holderFlange.position.z = 21;
+    tool.add(holderFlange);
     const cutter = new three.Mesh(
       new three.CylinderGeometry(1.7, 1.2, 16, 20),
       new three.MeshStandardMaterial({
@@ -504,6 +766,7 @@ function buildScene(
     );
     cutter.rotation.x = Math.PI / 2;
     cutter.position.z = 7;
+    cutter.castShadow = true;
     spindle.add(cutter);
     const cutterTip = new three.Mesh(
       new three.ConeGeometry(1.2, 3, 20),
@@ -511,8 +774,43 @@ function buildScene(
     );
     cutterTip.rotation.x = -Math.PI / 2;
     cutterTip.position.z = 1.5;
+    cutterTip.castShadow = true;
     spindle.add(cutterTip);
+    const fluteMaterial = new three.MeshStandardMaterial({
+      color: 0x64748b,
+      metalness: 0.9,
+      roughness: 0.2,
+    });
+    for (let flute = 0; flute < 3; flute += 1) {
+      const points = Array.from({ length: 28 }, (_, index) => {
+        const t = index / 27;
+        const angle = t * Math.PI * 3 + (flute * Math.PI * 2) / 3;
+        return new three.Vector3(
+          Math.cos(angle) * 1.58,
+          Math.sin(angle) * 1.58,
+          0.2 + t * 13.2
+        );
+      });
+      const curve = new three.CatmullRomCurve3(points);
+      const fluteLine = new three.Mesh(
+        new three.TubeGeometry(curve, 36, 0.11, 5, false),
+        fluteMaterial
+      );
+      spindle.add(fluteLine);
+    }
     tool.add(spindle);
+  }
+
+  if (machine === 'lathe') {
+    addSceneLabel(three, labels, 'Mâm cặp 3 chấu', new three.Vector3(0, -latheRadius - 9, 3));
+    addSceneLabel(three, labels, 'Phôi thép', new three.Vector3(latheRadius + 10, 0, -12));
+    addSceneLabel(three, labels, 'Dao tiện / mảnh TiN', new three.Vector3(12, 9, -5));
+    addSceneLabel(three, labels, 'Gốc W (G54)', new three.Vector3(-10, 10, 3));
+  } else {
+    addSceneLabel(three, labels, 'Ê-tô thủy lực', new three.Vector3(25, 54, 12));
+    addSceneLabel(three, labels, 'Phôi thép', new three.Vector3(25, 25, 9));
+    addSceneLabel(three, labels, 'Dao phay / BT40', new three.Vector3(36, 6, 27));
+    addSceneLabel(three, labels, 'Gốc W (G54)', new three.Vector3(-8, -8, 6));
   }
 
   const axesOrigin = new three.Mesh(
@@ -521,11 +819,15 @@ function buildScene(
   );
   scene.add(axesOrigin);
 
-  const homePosition = new three.Vector3(82, 82, 72);
   const homeTarget = new three.Vector3(
     machine === 'mill' ? 25 : 0,
-    machine === 'mill' ? 25 : 0,
+    machine === 'mill' ? 25 : -latheRadius * 0.2,
     machine === 'mill' ? -2 : -10
+  );
+  const homePosition = new three.Vector3(
+    homeTarget.x + machineExtent * 2.5,
+    homeTarget.y + machineExtent * 2.5,
+    homeTarget.z + machineExtent * (machine === 'lathe' ? 1.05 : 2.2)
   );
   camera.position.copy(homePosition);
   controls.target.copy(homeTarget);
@@ -534,6 +836,7 @@ function buildScene(
   const resources: SceneResources = {
     three,
     scene,
+    environmentTexture,
     camera,
     renderer,
     controls,
@@ -541,6 +844,12 @@ function buildScene(
     spindle,
     stock,
     initialStock,
+    coolantSpray,
+    sparks,
+    machiningMarks,
+    drilledHoles,
+    labels,
+    cuttingLight,
     rapidPath,
     cuttingPath,
     homePosition,
@@ -557,6 +866,7 @@ function buildScene(
     toolName: 'T0202',
     spindleDirection: 0,
     spindleSpeed: null,
+    coolant: false,
   });
   return resources;
 }
@@ -574,18 +884,19 @@ function updateScene(
     props.progress,
     machine
   );
-  const progressBucket = Math.floor(props.progress * 12);
+  const progressBucket = Math.floor(props.progress * 30);
   const visualKey = [
     props.completedCount,
     props.activeIndex ?? '-',
     progressBucket,
-    props.blocks.length,
-    props.spindleDirection,
+    props.blocks.map((block) => block.code).join('|'),
   ].join(':');
 
   if (resources.lastVisualKey !== visualKey) {
     clearGroup(resources.rapidPath);
     clearGroup(resources.cuttingPath);
+    clearGroup(resources.machiningMarks);
+    clearGroup(resources.drilledHoles);
     visibleSegments.forEach((segment) => {
       addLine(
         three,
@@ -593,6 +904,30 @@ function updateScene(
         segment,
         machine
       );
+      if (machine === 'mill' && segment.kind !== 'rapid' && Math.min(segment.start.z, segment.end.z) < 0) {
+        const start = positionToWorld(segment.start, machine, three);
+        const end = positionToWorld(segment.end, machine, three);
+        start.z = 0.08;
+        end.z = 0.08;
+        if (start.distanceTo(end) > 0.05) {
+          const groove = new three.Mesh(
+            new three.TubeGeometry(
+              new three.LineCurve3(start, end),
+              12,
+              0.22,
+              6,
+              false
+            ),
+            new three.MeshStandardMaterial({
+              color: 0x38bdf8,
+              emissive: 0x075985,
+              metalness: 0.8,
+              roughness: 0.24,
+            })
+          );
+          resources.machiningMarks.add(groove);
+        }
+      }
     });
     if (machine === 'lathe') {
       const profile = createTurningGeometry(three, props.blocks, visibleSegments);
@@ -609,13 +944,75 @@ function updateScene(
         resources.initialStock.rotation.x = Math.PI / 2;
         resources.initialStock.position.z = (profile.minZ + profile.maxZ) / 2;
       }
+    } else {
+      const completedBlocks = props.blocks.slice(0, props.completedCount);
+      if (props.activeIndex !== null && props.progress >= 0.5) {
+        completedBlocks.push(props.blocks[props.activeIndex]);
+      }
+      const holes = new Map<string, { position: Position; radius: number }>();
+      completedBlocks.forEach((block) => {
+        if (!/\bG0?(?:81|82|83|84)\b/i.test(block.code)) return;
+        const key = `${block.end.x.toFixed(2)}:${block.end.y.toFixed(2)}`;
+        holes.set(key, {
+          position: block.end,
+          radius: Math.max(1.2, Math.min(3.5, block.toolDiameter / 2)),
+        });
+      });
+      holes.forEach(({ position, radius }) => {
+        const hole = new three.Mesh(
+          new three.CylinderGeometry(radius, radius, 0.18, 24),
+          new three.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.48, roughness: 0.58 })
+        );
+        hole.rotation.x = Math.PI / 2;
+        hole.position.set(position.x, position.y, 0.08);
+        resources.drilledHoles.add(hole);
+      });
     }
     resources.lastVisualKey = visualKey;
   }
 
-  resources.tool.position.copy(positionToWorld(props.currentPosition, machine, three));
+  const toolPosition = positionToWorld(props.currentPosition, machine, three);
+  resources.tool.position.copy(toolPosition);
+  resources.cuttingLight.position.copy(toolPosition);
+  const activeBlock = props.activeIndex === null ? null : props.blocks[props.activeIndex];
+  const inMaterial = machine === 'lathe'
+    ? props.currentPosition.z <= 0 && props.currentPosition.x > 0
+    : props.currentPosition.z < 0;
+  const cutting = Boolean(
+    activeBlock &&
+    (activeBlock.kind === 'linear' ||
+      activeBlock.kind === 'arc-cw' ||
+      activeBlock.kind === 'arc-ccw' ||
+      activeBlock.kind === 'cycle') &&
+    props.progress > 0 &&
+    inMaterial
+  );
+  resources.cuttingLight.intensity = cutting ? 2.4 : 0;
+  resources.coolantSpray.visible = props.coolant;
+  resources.sparks.visible = cutting;
+  const elapsed = performance.now() / 1000;
+  resources.coolantSpray.children.forEach((particle, index) => {
+    const phase = particle.userData.phase as number;
+    const travel = (elapsed * 2.6 + index * 0.13) % 1;
+    particle.position.set(
+      toolPosition.x + (machine === 'lathe' ? -4 : 0) + travel * (toolPosition.x < 0 ? 2 : -2),
+      toolPosition.y + Math.sin(phase + elapsed * 8) * (machine === 'lathe' ? 3 : 2),
+      toolPosition.z + 7 - travel * 7
+    );
+    particle.visible = props.coolant;
+  });
+  resources.sparks.children.forEach((particle) => {
+    const phase = particle.userData.phase as number;
+    const flicker = 0.35 + (Math.sin(elapsed * 19 + phase) + 1) * 0.35;
+    particle.position.set(
+      toolPosition.x + Math.cos(phase + elapsed * 3) * flicker * 2,
+      toolPosition.y + Math.sin(phase + elapsed * 4) * flicker * 2,
+      toolPosition.z + Math.sin(elapsed * 11 + phase) * flicker
+    );
+    particle.visible = cutting;
+  });
   resources.spindle.rotation.z +=
-    props.spindleDirection * Math.min(0.12, Math.max(0.008, (props.spindleSpeed ?? 500) / 60000));
+    props.spindleDirection * Math.min(0.12, Math.max(0.004, (props.spindleSpeed ?? 500) / 50000));
 }
 
 export default function CncToolpath3DView({
@@ -629,9 +1026,11 @@ export default function CncToolpath3DView({
   toolName,
   spindleDirection,
   spindleSpeed,
+  coolant,
 }: CncToolpath3DViewProps) {
   const mountRef = useRef<HTMLDivElement>(null);
   const resourcesRef = useRef<SceneResources | null>(null);
+  const showLabelsRef = useRef(true);
   const latestPropsRef = useRef<Omit<CncToolpath3DViewProps, 'active'>>({
     machine,
     blocks,
@@ -642,9 +1041,11 @@ export default function CncToolpath3DView({
     toolName,
     spindleDirection,
     spindleSpeed,
+    coolant,
   });
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [errorMessage, setErrorMessage] = useState('');
+  const [showLabels, setShowLabels] = useState(true);
 
   useEffect(() => {
     latestPropsRef.current = {
@@ -657,6 +1058,7 @@ export default function CncToolpath3DView({
       toolName,
       spindleDirection,
       spindleSpeed,
+      coolant,
     };
   }, [
     machine,
@@ -668,6 +1070,7 @@ export default function CncToolpath3DView({
     toolName,
     spindleDirection,
     spindleSpeed,
+    coolant,
   ]);
 
   useEffect(() => {
@@ -680,17 +1083,21 @@ export default function CncToolpath3DView({
     void Promise.all([
       import('three'),
       import('three/examples/jsm/controls/OrbitControls.js'),
+      import('three/examples/jsm/environments/RoomEnvironment.js'),
     ])
-      .then(([three, controlsModule]) => {
+      .then(([three, controlsModule, roomEnvironmentModule]) => {
         if (cancelled) return;
         try {
           resources = buildScene(
             three,
             controlsModule.OrbitControls,
+            roomEnvironmentModule.RoomEnvironment,
             mount,
             machine,
-            latestPropsRef.current.currentPosition
+            latestPropsRef.current.currentPosition,
+            latestPropsRef.current.blocks
           );
+          resources.labels.visible = showLabelsRef.current;
           resourcesRef.current = resources;
           observer = new ResizeObserver((entries) => {
             const entry = entries[0];
@@ -749,9 +1156,11 @@ export default function CncToolpath3DView({
     if (preset === 'isometric' || preset === 'reset') {
       camera.position.copy(homePosition);
     } else if (preset === 'front') {
-      camera.position.set(homeTarget.x, homeTarget.y - 115, homeTarget.z + 32);
+      const distance = homePosition.distanceTo(homeTarget);
+      camera.position.set(homeTarget.x, homeTarget.y - distance, homeTarget.z + distance * 0.25);
     } else {
-      camera.position.set(homeTarget.x, homeTarget.y, homeTarget.z + 135);
+      const distance = homePosition.distanceTo(homeTarget);
+      camera.position.set(homeTarget.x, homeTarget.y, homeTarget.z + distance);
     }
     controls.update();
   };
@@ -764,6 +1173,19 @@ export default function CncToolpath3DView({
           <button type="button" className={buttonClass} onClick={() => chooseCamera('front')}>Mặt chính diện</button>
           <button type="button" className={buttonClass} onClick={() => chooseCamera('top')}>Nhìn từ trên (Top)</button>
           <button type="button" className={buttonClass} onClick={() => chooseCamera('reset')}>Reset Camera</button>
+          <button
+            type="button"
+            className={buttonClass}
+            aria-pressed={showLabels}
+            onClick={() => {
+              const next = !showLabels;
+              setShowLabels(next);
+              showLabelsRef.current = next;
+              if (resourcesRef.current) resourcesRef.current.labels.visible = next;
+            }}
+          >
+            {showLabels ? 'Ẩn nhãn 3D' : 'Hiện nhãn 3D'}
+          </button>
         </div>
         <span className="font-mono text-[9px] text-slate-400">
           Kéo để xoay · cuộn để zoom · {toolName}
@@ -786,7 +1208,7 @@ export default function CncToolpath3DView({
         <span>
           {machine === 'lathe'
             ? 'Mâm cặp 3 chấu · phôi trụ · dao tiện hợp kim'
-            : 'Bàn T-slot · phôi bán trong suốt · dao phay/khoan'}
+            :             'Bàn T-slot · ê-tô thủy lực · phôi thép'}
         </span>
         <span className="flex gap-3 font-mono">
           <span className="text-red-400">X</span>

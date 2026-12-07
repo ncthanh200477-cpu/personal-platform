@@ -402,7 +402,7 @@ function parseProgram(lines: string[], machine: MachineMode): MotionBlock[] {
         cursor = retract;
       }
       end = { ...cursor };
-    } else if ([81, 82, 83].some((cycle) => gCodes.includes(cycle)) && axes.z !== null) {
+    } else if ([81, 82, 83, 84].some((cycle) => gCodes.includes(cycle)) && axes.z !== null) {
       segments = [];
       let cursor = { ...start };
       const addSegment = (next: Position, segmentKind: MotionSegment['kind']) => {
@@ -653,10 +653,12 @@ function explainCode(code: string) {
     [/\bC-?(?:\d+(?:\.\d*)?|\.\d+)/i, 'C: thông số vát cạnh tại góc chuyển tiếp; biên dạng vát trong mô hình được giản lược.'],
     [/\bG73\b/i, 'G73: chu trình tiện thô; mô phỏng các lớp bóc phôi minh họa.'],
     [/\bG72\b/i, 'G72: chu trình tiện tinh theo biên dạng P–Q.'],
+    [/\bG77\b/i, 'G77: chu trình tiện; đường chạy dao được mô phỏng theo các tọa độ X–Z.'],
     [/\bG78\b/i, 'G78: chu trình tiện ren; các lượt vào/thoát dao chỉ là mô phỏng.'],
     [/\bG81\b/i, 'G81: khoan lỗ; G98/G99 quyết định mặt phẳng hồi dao.'],
     [/\bG82\b/i, 'G82: khoan có dừng đáy; P hiển thị thời gian dừng tính bằng ms.'],
     [/\bG83\b/i, 'G83: khoan nhấp; Q điều chỉnh bước peck minh họa.'],
+    [/\bG84\b/i, 'G84: taro ren; mô phỏng vị trí lỗ và hành trình dao minh họa.'],
     [/\bG98\b/i, 'G98: chu trình khoan hồi về cao độ ban đầu.'],
     [/\bG99\b/i, 'G99: chu trình khoan hồi về mặt phẳng R.'],
     [/\bG41\b/i, 'G41: bù bán kính dao bên trái đường chạy; minh họa bằng bán kính mặc định 2.5 mm.'],
@@ -1341,6 +1343,7 @@ export default function CncToolpathSimulator() {
                 toolName={displayTool}
                 spindleDirection={statusBlock?.spindleDirection ?? 0}
                 spindleSpeed={statusBlock?.spindle ?? null}
+                coolant={statusBlock?.coolant ?? false}
               />
             </div>
           )}
