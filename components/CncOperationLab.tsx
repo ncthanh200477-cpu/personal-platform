@@ -16,6 +16,7 @@ import {
 import MemberAccount from '@/components/MemberAccount';
 import LabMemberProgress, { useLabProgress } from '@/components/LabMemberProgress';
 import CncToolpathSimulator from '@/components/CncToolpathSimulator';
+import GCodeTechnicalDiagram, { type GCodeMachine } from '@/components/cnc/GCodeTechnicalDiagram';
 
 type LabTab = 'turning' | 'lathe-operation' | 'milling' | 'mill-operation';
 
@@ -35,6 +36,151 @@ const secondaryButtonClass =
 
 const primaryButtonClass =
   'inline-flex min-h-11 items-center justify-center rounded-lg bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-sky-500 disabled:cursor-not-allowed disabled:opacity-50';
+
+const parameterDescriptions: Record<string, (machine: GCodeMachine, code: string) => string> = {
+  X: (machine) => machine === 'lathe'
+    ? 'Tọa độ theo trục X; nhiều máy tiện Fanuc lập trình X theo đường kính.'
+    : 'Tọa độ theo trục X của gốc phôi đang chọn.',
+  Y: () => 'Tọa độ theo trục Y của gốc phôi đang chọn.',
+  Z: (machine) => machine === 'lathe'
+    ? 'Tọa độ dọc trục chính; thường lấy mặt đầu phôi làm Z0.'
+    : 'Tọa độ cao độ/chiều sâu của dao theo chuẩn phôi.',
+  R: (machine, code) => /G81|G82|G83|G98|G99/.test(code)
+    ? 'Mặt phẳng an toàn R của chu trình khoan; đặt cao hơn đồ gá.'
+    : machine === 'lathe' && /G73|G77/.test(code)
+      ? 'Thông số lùi dao/chu trình; ý nghĩa cụ thể phụ thuộc định dạng điều khiển.'
+      : 'Bán kính cung bo hoặc cung nội suy; kiểm tra cung khả thi giữa điểm đầu và cuối.',
+  C: () => 'Kích thước vát cạnh tại góc chuyển tiếp theo quy ước của hệ điều khiển.',
+  P: (_machine, code) => /G82/.test(code)
+    ? 'Thời gian dừng đáy; đơn vị và cách nhập phụ thuộc cấu hình điều khiển.'
+    : /G73|G72/.test(code)
+      ? 'Block bắt đầu của biên dạng chu trình; phải khớp số N thực tế.'
+      : 'Tham số chu trình, số lần lặp hoặc số block; diễn giải theo đúng mã lệnh.',
+  Q: (_machine, code) => /G83/.test(code)
+    ? 'Bước nhấp/chiều sâu mỗi lần khoan; xác nhận đơn vị theo controller.'
+    : 'Thông số chu trình hoặc lượng ăn dao nhỏ nhất; kiểm tra đúng định dạng máy.',
+  U: () => 'Lượng thay đổi/di chuyển theo X trong tọa độ gia tăng; một số chu trình dùng U làm lượng dư X.',
+  W: () => 'Lượng thay đổi/di chuyển theo Z trong tọa độ gia tăng; một số chu trình dùng W làm lượng dư Z.',
+  F: (machine, code) => /G78/.test(code)
+    ? 'Bước ren hoặc lượng chạy dao đồng bộ theo vòng; phải khớp bước ren yêu cầu.'
+    : machine === 'lathe'
+      ? 'Lượng chạy dao theo chế độ đang chọn (ví dụ mm/vòng với G95 trên cấu hình tương ứng).'
+      : 'Lượng chạy dao, thường nhập theo mm/phút trên máy phay.',
+  D: () => 'Số hiệu bảng bù bán kính dao phay; phải khớp offset hình học của dao.',
+  H: () => 'Số hiệu bảng bù chiều dài dao; xác nhận đúng dao đang lắp.',
+  S: (_machine, code) => /G96/.test(code)
+    ? 'Tốc độ cắt bề mặt không đổi; cần đặt giới hạn vòng/phút.'
+    : 'Tốc độ trục chính theo đơn vị và chế độ của controller.',
+  I: () => 'Độ lệch tâm cung theo trục thứ nhất của mặt phẳng nội suy; kiểm tra quy ước máy.',
+  J: () => 'Độ lệch tâm cung theo trục thứ hai của mặt phẳng nội suy; kiểm tra quy ước máy.',
+  T: () => 'Số hiệu dao/ổ dao; trên máy tiện có thể ghép với số offset hình học.',
+  M: () => 'Chức năng phụ của máy, ví dụ thay dao M6; xác nhận hành vi theo cấu hình máy.',
+};
+
+function getParameterNotes(machine: GCodeMachine, code: string) {
+  return Object.entries(parameterDescriptions)
+    .filter(([parameter]) => new RegExp(`(?:^|\\s)${parameter}(?=\\s|\\.\\.\\.|xx|[+-]?\\d)`, 'i').test(code))
+    .map(([parameter, describe]) => ({ parameter, description: describe(machine, code.toUpperCase()) }));
+}
+
+function getPracticalNote(machine: GCodeMachine, code: string) {
+  const command = code.toUpperCase();
+  if (/G96/.test(command)) return 'G96 phải đi kèm giới hạn tốc độ trục chính, thường dùng G92 S... theo đúng cấu hình máy.';
+  if (/G40/.test(command)) return 'Hủy bù G40 trước khi rút dao/về chuẩn; tránh hủy bù khi dao đang sát biên dạng.';
+  if (/G41|G42/.test(command)) return 'Kiểm tra chiều bù và tạo đoạn vào/ra đủ dài; hủy bằng G40 trước khi rút dao.';
+  if (/G00/.test(command)) return 'Chạy nhanh không kiểm soát lượng ăn dao: xác nhận vùng an toàn, đồ gá và đường chạy trước.';
+  if (/G02|G03/.test(command)) return 'Xác nhận mặt phẳng, chiều cung và bán kính/điểm tâm theo đúng quy ước controller.';
+  if (/G73|G72/.test(command)) return 'Kiểm tra block P–Q, lượng dư U/W và định dạng chu trình theo đúng đời điều khiển.';
+  if (/G78/.test(command)) return 'Đối chiếu bước ren, chiều ren, tốc độ cố định và đồng bộ trục chính trước khi cắt.';
+  if (/G83/.test(command)) return machine === 'lathe'
+    ? 'Kiểm tra chiều sâu, bước nhấp Q, thoát phoi và chu trình hồi dao trước khi khoan.'
+    : 'Kiểm tra chiều sâu, bước nhấp Q, mặt phẳng R và khả năng thoát phoi.';
+  if (/G81|G82/.test(command)) return 'Xác nhận mặt phẳng R, chiều sâu Z và lượng chạy dao; chỉ dùng P khi chu trình yêu cầu dừng đáy.';
+  if (/G84|G74/.test(command)) return 'Kiểm tra đúng taro phải/trái, bước ren và chế độ đồng bộ/đảo chiều của máy.';
+  if (/G98|G99/.test(command)) return 'Mặt phẳng hồi dao phải cao hơn phôi và đồ gá; mô phỏng đường hồi trước khi chạy.';
+  if (/G16|G15/.test(command)) return 'Xác nhận cách ánh xạ bán kính/góc của controller và hủy chế độ cực bằng G15 khi xong.';
+  if (/G90|G91/.test(command)) return machine === 'lathe'
+    ? 'Xác nhận dialect Fanuc tiện: trên một số model G90 là chu trình tiện; tránh áp dụng G90/G91 kiểu phay nếu chưa kiểm tra.'
+    : 'Kiểm tra trạng thái tọa độ hiện hành; chuyển về G90/G91 có chủ đích trước block tiếp theo.';
+  if (/G28/.test(command)) return 'Dùng trình tự về chuẩn an toàn theo máy; thường rút Z trước rồi mới X/Y.';
+  if (/G43|G44|G49/.test(command)) return 'Kiểm tra số H và chiều bù chiều dài; hủy G49 khi quy trình yêu cầu.';
+  if (/G54|G55|G56|G57|G58|G59/.test(command)) return 'Đối chiếu gốc phôi đang chọn với vị trí gá đặt và offset đã đo.';
+  if (/M98|M99/.test(command)) return 'Kiểm tra số chương trình con, số lần lặp và đường trở về; M99 chỉ dùng đúng ngữ cảnh.';
+  if (/M6/.test(command)) return 'Xác nhận dao và ổ dao đúng với bảng offset; vùng thay dao phải thông thoáng.';
+  if (/M3|M4/.test(command)) return 'Xác nhận chiều quay, giới hạn tốc độ và kẹp chặt phôi/dao trước khi khởi động.';
+  if (/G01/.test(command)) return 'Xác nhận lượng chạy dao F, tọa độ đích và lượng dư trước khi cho dao ăn vào phôi.';
+  return 'Đối chiếu cú pháp với manual đúng model máy, post và đơn vị đang dùng; mô phỏng trước khi chạy thực tế.';
+}
+
+function highlightGCode(code: string) {
+  return code.split(/(G\d+|M\d+|T\d+)/gi).map((part, index) => (
+    /^[GMT]\d+$/i.test(part)
+      ? <span key={`${part}-${index}`} className="font-bold text-orange-600 dark:text-orange-400">{part}</span>
+      : <span key={`${part}-${index}`}>{part}</span>
+  ));
+}
+
+function GCodeCommandCard({
+  machine,
+  code,
+  title,
+  description,
+  example,
+}: {
+  machine: GCodeMachine;
+  code: string;
+  title: string;
+  description: string;
+  example?: string;
+}) {
+  const commandContext = [code, example].filter(Boolean).join(' ');
+  const parameters = getParameterNotes(machine, commandContext);
+
+  return (
+    <article className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900/70">
+      <header className="p-4 sm:p-5">
+        <h4 className="text-base font-bold text-slate-900 dark:text-white">{title}</h4>
+        <p className="mt-2 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+          Cấu trúc lệnh
+        </p>
+        <code className="mt-1 block break-words font-mono text-sm text-slate-800 dark:text-slate-100">
+          {highlightGCode(code)}
+        </code>
+      </header>
+      <div className="border-y border-slate-200 bg-slate-50 p-2 dark:border-slate-700 dark:bg-slate-950/60 sm:p-3">
+        <GCodeTechnicalDiagram machine={machine} code={code} example={example} />
+      </div>
+      <div className="space-y-4 p-4 sm:p-5">
+        <p className="text-sm leading-relaxed text-slate-700 dark:text-slate-300">{description}</p>
+        <div>
+          <h5 className="text-xs font-bold uppercase tracking-wide text-slate-700 dark:text-slate-200">
+            Tham số cần hiểu
+          </h5>
+          {parameters.length ? (
+            <dl className="mt-2 grid gap-2 sm:grid-cols-2">
+              {parameters.map(({ parameter, description: parameterDescription }) => (
+                <div key={parameter} className="rounded-lg bg-slate-50 p-2.5 dark:bg-slate-800/70">
+                  <dt className="font-mono text-xs font-bold text-sky-800 dark:text-sky-300">{parameter}</dt>
+                  <dd className="mt-0.5 text-xs leading-relaxed text-slate-600 dark:text-slate-300">{parameterDescription}</dd>
+                </div>
+              ))}
+            </dl>
+          ) : (
+            <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+              Lệnh này không có tham số tọa độ trong cú pháp trên; kiểm tra chế độ modal và thông số phụ nếu có.
+            </p>
+          )}
+        </div>
+        <aside className="rounded-lg border border-amber-200 bg-amber-50 p-3 dark:border-amber-900/70 dark:bg-amber-950/30">
+          <h5 className="text-xs font-bold text-amber-950 dark:text-amber-200">Lưu ý khi đứng máy</h5>
+          <p className="mt-1 text-xs leading-relaxed text-amber-900 dark:text-amber-100">
+            {getPracticalNote(machine, code)}
+          </p>
+        </aside>
+      </div>
+    </article>
+  );
+}
 
 function normalizeAnswer(value: string) {
   return value
@@ -434,28 +580,17 @@ export default function CncOperationLab() {
 
         <article className={cardClass}>
           <h3 className="text-xl font-bold text-slate-900 dark:text-white">Bảng tra cứu cú pháp</h3>
-          <div className="mt-4 overflow-x-auto">
-            <table className="w-full min-w-[640px] border-collapse text-left text-sm">
-              <thead>
-                <tr className="border-b border-slate-200 text-xs uppercase tracking-wider text-slate-500 dark:border-slate-800 dark:text-slate-400">
-                  <th className="px-3 py-3 font-mono">Lệnh</th>
-                  <th className="px-3 py-3">Chức năng</th>
-                  <th className="px-3 py-3">Cú pháp / ghi chú</th>
-                </tr>
-              </thead>
-              <tbody>
-                {latheSyntax.map((item) => (
-                  <tr key={item.code} className="border-b border-slate-100 align-top dark:border-slate-800/70">
-                    <td className="whitespace-nowrap px-3 py-3 font-mono font-semibold text-sky-700 dark:text-sky-300">{item.code}</td>
-                    <td className="px-3 py-3 font-semibold text-slate-800 dark:text-slate-200">{item.title}</td>
-                    <td className="px-3 py-3 text-slate-600 dark:text-slate-400">
-                      <p>{item.detail}</p>
-                      {item.example && <code className="mt-1 block font-mono text-xs text-slate-800 dark:text-slate-200">{item.example}</code>}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="mt-4 grid gap-4 lg:grid-cols-2">
+            {latheSyntax.map((item) => (
+              <GCodeCommandCard
+                key={item.code}
+                machine="lathe"
+                code={item.code}
+                title={item.title}
+                description={item.detail}
+                example={item.example}
+              />
+            ))}
           </div>
         </article>
 
@@ -476,11 +611,16 @@ export default function CncOperationLab() {
                   <span aria-hidden="true" className="font-mono text-sky-600 dark:text-sky-400">+</span>
                 </span>
               </summary>
-              <ol className="mt-4 space-y-3">
+              <ol className="mt-4 grid gap-4 lg:grid-cols-2">
                 {cycle.lines.map((line, index) => (
-                  <li key={`${cycle.id}-${index}`} className="rounded-lg bg-slate-50 p-3 dark:bg-slate-900/60">
-                    <code className="font-mono text-xs font-semibold text-sky-800 dark:text-sky-200 sm:text-sm">{line.code}</code>
-                    <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">{line.explanation}</p>
+                  <li key={`${cycle.id}-${index}`}>
+                    <GCodeCommandCard
+                      machine="lathe"
+                      code={line.code}
+                      title={`${cycle.title} · block ${index + 1}`}
+                      description={line.explanation}
+                      example={line.code}
+                    />
                   </li>
                 ))}
               </ol>
@@ -536,26 +676,32 @@ export default function CncOperationLab() {
 
         <article className={cardClass}>
           <h3 className="text-xl font-bold text-slate-900 dark:text-white">Hệ thống lệnh chuẩn</h3>
-          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          <div className="mt-4 grid gap-4 lg:grid-cols-2">
             {millingSyntax.map((item) => (
-              <div key={item.code} className="rounded-xl bg-slate-50 p-4 dark:bg-slate-900/60">
-                <code className="font-mono text-sm font-semibold text-sky-800 dark:text-sky-200">{item.code}</code>
-                <h4 className="mt-2 text-sm font-semibold text-slate-900 dark:text-white">{item.title}</h4>
-                <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">{item.detail}</p>
-              </div>
+              <GCodeCommandCard
+                key={item.code}
+                machine="mill"
+                code={item.code}
+                title={item.title}
+                description={item.detail}
+                example={item.example}
+              />
             ))}
           </div>
         </article>
 
         <article className={cardClass}>
           <h3 className="text-xl font-bold text-slate-900 dark:text-white">Chu trình gia công lỗ</h3>
-          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mt-4 grid gap-4 lg:grid-cols-2">
             {holeCycles.map((cycle) => (
-              <div key={cycle.code} className="rounded-xl border border-slate-200 p-4 dark:border-slate-800">
-                <code className="font-mono text-sm font-semibold text-sky-800 dark:text-sky-200">{cycle.code}</code>
-                <h4 className="mt-2 text-sm font-semibold text-slate-900 dark:text-white">{cycle.title}</h4>
-                <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">{cycle.detail}</p>
-              </div>
+              <GCodeCommandCard
+                key={cycle.code}
+                machine="mill"
+                code={cycle.code}
+                title={cycle.title}
+                description={cycle.detail}
+                example={cycle.code}
+              />
             ))}
           </div>
         </article>

@@ -60,6 +60,12 @@ export const latheSyntax: CncOperationReference[] = [
     example: 'G00 X... Z...  ·  G01 X... Z... F...',
   },
   {
+    code: 'G90 / G91',
+    title: 'Tọa độ tuyệt đối / tương đối',
+    detail: 'G90 lập trình theo gốc đang chọn; G91 lập trình theo lượng dịch chuyển. Trên một số hệ Fanuc tiện, G90 có thể mang chức năng chu trình tiện nên cần xác nhận model điều khiển.',
+    example: 'G90 X25 Z-30  ·  G91 U-5 W-10',
+  },
+  {
     code: 'G02 / G03',
     title: 'Nội suy cung tròn',
     detail: 'G02 nội suy cung theo chiều kim đồng hồ; G03 ngược chiều kim đồng hồ theo mặt phẳng và quy ước controller.',
@@ -79,6 +85,7 @@ export const latheSyntax: CncOperationReference[] = [
     code: 'G41 / G42 / G40',
     title: 'Bù bán kính mũi dao',
     detail: 'G41/G42 bật bù trái/phải theo chiều chạy dao; G40 hủy bù. Kiểm tra hướng mũi dao và hình học thực tế.',
+    example: 'G41 X... Z...  ·  G42 X... Z...  ·  G40',
   },
 ];
 
@@ -247,11 +254,11 @@ export const millingSyntax: CncOperationReference[] = [
   { code: 'G91 G28 Z0', title: 'Về chuẩn trục Z', detail: 'Đưa Z về chuẩn máy theo trình tự an toàn được yêu cầu; Z trước X/Y.' },
   { code: 'G91 G28 X0 Y0', title: 'Về chuẩn trục X/Y', detail: 'Sau khi Z đã rút về an toàn, đưa X/Y về chuẩn máy.' },
   { code: 'G17 / G18 / G19', title: 'Chọn mặt phẳng', detail: 'Lần lượt chọn mặt phẳng XY, XZ hoặc YZ.' },
-  { code: 'G90 / G91', title: 'Tọa độ tuyệt đối / tương đối', detail: 'G90 theo gốc tọa độ đang chọn; G91 theo lượng dịch chuyển.' },
-  { code: 'G54–G59', title: 'Gốc tọa độ phôi', detail: 'Chọn một trong các hệ tọa độ phôi đã thiết lập và xác nhận trên máy.' },
+  { code: 'G90 / G91', title: 'Tọa độ tuyệt đối / tương đối', detail: 'G90 theo gốc tọa độ đang chọn; G91 theo lượng dịch chuyển.', example: 'G90 X... Y...  ·  G91 X... Y...' },
+  { code: 'G54–G59', title: 'Gốc tọa độ phôi', detail: 'Chọn một trong các hệ tọa độ phôi đã thiết lập và xác nhận trên máy.', example: 'G54  ·  G90 X... Y...' },
   { code: 'G43 Hxx / G44 Hxx / G49', title: 'Bù chiều dài dao', detail: 'G43/G44 gọi bù chiều dài dương/âm theo Hxx; G49 hủy bù.' },
-  { code: 'G41 Dxx / G42 Dxx / G40', title: 'Bù bán kính dao', detail: 'G41/G42 bật bù trái/phải theo Dxx; G40 hủy bù bán kính.' },
-  { code: 'G16 / G15', title: 'Tọa độ cực', detail: 'G16 bật lập trình cực (X là bán kính, Y là góc quay theo yêu cầu); G15 hủy.' },
+  { code: 'G41 Dxx / G42 Dxx / G40', title: 'Bù bán kính dao', detail: 'G41/G42 bật bù trái/phải theo Dxx; G40 hủy bù bán kính.', example: 'G41 D01 X... Y...  ·  G42 D01 X... Y...  ·  G40' },
+  { code: 'G16 / G15', title: 'Tọa độ cực', detail: 'G16 bật lập trình cực (X là bán kính, Y là góc quay theo yêu cầu); G15 hủy.', example: 'G16 X50 Y90  ·  G15' },
   { code: 'G90 G52 X... Y... Z...', title: 'Dời gốc cục bộ', detail: 'G52 thiết lập dời gốc cục bộ; G90 chỉ chế độ tuyệt đối cho các tọa độ tiếp theo.' },
   { code: 'M98 P...xxxx / M99', title: 'Gọi và kết thúc chương trình con', detail: 'M98 gọi chương trình con; bốn số cuối của P là tên chương trình, các số đứng trước là số lần lặp. M99 kết thúc chương trình con và trở về chương trình gọi.' },
 ];
@@ -259,11 +266,11 @@ export const millingSyntax: CncOperationReference[] = [
 export const holeCycles: CncOperationReference[] = [
   { code: 'G98', title: 'Hồi dao về vị trí ban đầu', detail: 'Sau chu kỳ, dao lùi về cao độ ban đầu.' },
   { code: 'G99', title: 'Hồi dao về mặt phẳng R', detail: 'Sau chu kỳ, dao lùi về mặt phẳng an toàn R.' },
-  { code: 'G81', title: 'Khoan cạn', detail: 'Chu trình khoan cơ bản; khai báo Z, R và F phù hợp.' },
-  { code: 'G82 P...', title: 'Khoan có tạm dừng', detail: 'P là thời gian dừng đáy theo mili giây (ms), theo nội dung yêu cầu.' },
-  { code: 'G83 Q...', title: 'Khoan lỗ sâu', detail: 'Q khai báo bước khoan nhấp; xác nhận đơn vị và quy ước điều khiển.' },
-  { code: 'G84', title: 'Taro ren phải', detail: 'Chu trình taro ren phải; kiểm tra đồng bộ trục chính và thông số taro.' },
-  { code: 'G74', title: 'Taro ren trái', detail: 'Chu trình taro ren trái theo hệ lệnh được yêu cầu.' },
+  { code: 'G81 X... Y... Z... R... F...', title: 'Khoan cạn', detail: 'Chu trình khoan cơ bản; khai báo vị trí X/Y, chiều sâu Z, mặt phẳng R và lượng chạy dao F phù hợp.' },
+  { code: 'G82 X... Y... Z... R... P... F...', title: 'Khoan có tạm dừng', detail: 'P là thời gian dừng đáy theo đơn vị và quy ước của controller; X/Y là vị trí lỗ, Z là chiều sâu, R là mặt phẳng an toàn.' },
+  { code: 'G83 X... Y... Z... R... Q... F...', title: 'Khoan lỗ sâu', detail: 'Q khai báo bước khoan nhấp; xác nhận đơn vị, chiều sâu Z, mặt phẳng R và quy ước điều khiển.' },
+  { code: 'G84 X... Y... Z... R... F...', title: 'Taro ren phải', detail: 'Chu trình taro ren phải; kiểm tra đồng bộ trục chính, vị trí lỗ và thông số taro.' },
+  { code: 'G74 X... Y... Z... R... F...', title: 'Taro ren trái', detail: 'Chu trình taro ren trái theo hệ lệnh được yêu cầu; xác nhận đúng chiều quay và mặt phẳng hồi.' },
   { code: 'G80', title: 'Hủy chu trình cố định', detail: 'Hủy chu trình khoan/taro trước khi chuyển sang chuyển động khác.' },
 ];
 
