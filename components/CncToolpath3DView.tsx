@@ -40,7 +40,6 @@ interface SceneResources {
   tool: THREE.Group;
   spindle: THREE.Group;
   stock: THREE.Mesh;
-  initialStock: THREE.Mesh | null;
   coolantSpray: THREE.Group;
   sparks: THREE.Group;
   machiningMarks: THREE.Group;
@@ -79,7 +78,7 @@ function positionToWorld(
   three: ThreeNamespace
 ) {
   return machine === 'lathe'
-    ? new three.Vector3(position.x / 2, 0, position.z)
+    ? new three.Vector3(0, position.x / 2, position.z)
     : new three.Vector3(position.x, position.y, position.z);
 }
 
@@ -231,9 +230,9 @@ function createTurningGeometry(
   const positions = cuttingPositions.length ? cuttingPositions : allProgramPositions(blocks);
   const zValues = positions.map((position) => position.z);
   const inStockZValues = zValues.filter((value) => value <= 0);
-  const minZ = Math.min(-30, ...inStockZValues) - 3;
-  const maxZ = 0;
   const stockRadius = Math.max(12, ...positions.map((position) => Math.abs(position.x) / 2)) + 3;
+  const minZ = Math.min(-Math.max(30, stockRadius * 2.4), ...inStockZValues) - 3;
+  const maxZ = 0;
   const sliceCount = 150;
   const radii = Array.from({ length: sliceCount + 1 }, () => stockRadius);
   const sliceZ = (index: number) => minZ + ((maxZ - minZ) * index) / sliceCount;
@@ -266,7 +265,30 @@ function createTurningGeometry(
 
   const geometry = new three.LatheGeometry(profile, 64);
   geometry.rotateX(Math.PI / 2);
-  return { geometry, minZ, maxZ, stockRadius, sliceCount };
+  const profileSegmentCount = profile.length - 1;
+  const indexCount = geometry.getIndex()?.count ?? 0;
+  let groupStart = 0;
+  let groupMaterial = radii[0] < stockRadius - 0.05 ? 1 : 0;
+  for (let face = 0; face < indexCount / 6; face += 1) {
+    const segment = face % profileSegmentCount;
+    const firstRadius = segment === 0
+      ? radii[0]
+      : radii[Math.min(sliceCount, segment - 1)];
+    const secondRadius = segment >= sliceCount + 1
+      ? radii[sliceCount]
+      : radii[Math.min(sliceCount, segment)];
+    const materialIndex =
+      Math.min(firstRadius, secondRadius) < stockRadius - 0.05 ? 1 : 0;
+    if (materialIndex !== groupMaterial) {
+      geometry.addGroup(groupStart, face * 6 - groupStart, groupMaterial);
+      groupStart = face * 6;
+      groupMaterial = materialIndex;
+    }
+  }
+  if (indexCount > groupStart) {
+    geometry.addGroup(groupStart, indexCount - groupStart, groupMaterial);
+  }
+  return { geometry, minZ, maxZ, stockRadius, sliceCount, radii, sliceZ };
 }
 
 function addLine(
@@ -361,7 +383,7 @@ function addSceneLabel(
     new three.SpriteMaterial({ map: texture, transparent: true, depthTest: false })
   );
   sprite.position.copy(position);
-  sprite.scale.set(22, 5.5, 1);
+  sprite.scale.set(16, 4, 1);
   group.add(sprite);
 }
 
@@ -484,27 +506,47 @@ function buildScene(
     cuttingLight
   );
 
-  const metal = new three.MeshStandardMaterial({
-    color: 0xd1d5db,
+  const roughSteel = new three.MeshStandardMaterial({
+    color: 0xb8c3ce,
     metalness: 0.85,
-    roughness: 0.25,
+    roughness: 0.5,
+  });
+  const turnedSteel = new three.MeshStandardMaterial({
+    color: 0xe2e8f0,
+    metalness: 0.92,
+    roughness: 0.15,
   });
   let stock: THREE.Mesh;
-  let initialStock: THREE.Mesh | null = null;
   let machineExtent = 50;
   let latheRadius = 15;
+  let latheStartZ = -33;
+  let latheTailstockZ = 28;
+  let latheCenterZ = -10;
 
   if (machine === 'lathe') {
     const initial = createTurningGeometry(three, blocks, []);
     latheRadius = initial.stockRadius;
-    machineExtent = Math.max(initial.stockRadius, Math.abs(initial.minZ));
+    const stockStartZ = initial.minZ;
+    const chuckLength = Math.max(12, initial.stockRadius * 0.38);
+    const headstockDepth = initial.stockRadius * 1.2;
+    const tailstockStartZ = 4;
+    const tailstockLength = Math.max(24, initial.stockRadius * 1.4);
+    const machineStartZ = stockStartZ - chuckLength - headstockDepth;
+    const machineEndZ = tailstockStartZ + tailstockLength;
+    const machineLength = machineEndZ - machineStartZ;
+    machineExtent = Math.max(initial.stockRadius * 3, machineLength * 0.72);
+    latheStartZ = stockStartZ;
+    latheTailstockZ = machineEndZ;
+    latheCenterZ = (machineStartZ + machineEndZ) / 2;
+    grid.position.y = -initial.stockRadius * 2.1;
+    grid.scale.set(1, 1, machineLength / 100);
+
     const chuckRadius = initial.stockRadius * 1.25;
-    const chuckLength = 12;
-    const chuckCenter = initial.maxZ + chuckLength / 2;
+    const chuckCenter = stockStartZ - chuckLength / 2;
     const castIron = new three.MeshStandardMaterial({
       color: 0x475569,
-      metalness: 0.35,
-      roughness: 0.78,
+      metalness: 0.38,
+      roughness: 0.76,
     });
     const chuckSteel = new three.MeshStandardMaterial({
       color: 0x334155,
@@ -512,24 +554,51 @@ function buildScene(
       roughness: 0.3,
     });
     const jawSteel = new three.MeshStandardMaterial({
-      color: 0x9ca3af,
+      color: 0xcbd5e1,
       metalness: 0.82,
-      roughness: 0.27,
+      roughness: 0.24,
     });
+
     const latheBed = new three.Mesh(
-      new three.BoxGeometry(chuckRadius * 3.2, 8, Math.abs(initial.minZ) + 32),
+      new three.BoxGeometry(chuckRadius * 2.4, chuckRadius * 0.45, machineLength),
       castIron
     );
-    latheBed.position.set(0, -chuckRadius - 7, initial.minZ / 2);
+    latheBed.position.set(0, -chuckRadius * 1.35, latheCenterZ);
     latheBed.castShadow = true;
     latheBed.receiveShadow = true;
     scene.add(latheBed);
-    const carriageRail = new three.Mesh(
-      new three.BoxGeometry(chuckRadius * 2.7, 5, Math.abs(initial.minZ) + 20),
-      new three.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.84, roughness: 0.25 })
+
+    const railMaterial = new three.MeshStandardMaterial({
+      color: 0x64748b,
+      metalness: 0.82,
+      roughness: 0.28,
+    });
+    const slantRail = new three.Mesh(
+      new three.BoxGeometry(chuckRadius * 1.8, chuckRadius * 0.24, machineLength * 0.9),
+      railMaterial
     );
-    carriageRail.position.set(0, -chuckRadius - 2, initial.minZ / 2);
-    scene.add(carriageRail);
+    slantRail.position.set(chuckRadius * 0.42, -chuckRadius * 1.3, latheCenterZ);
+    slantRail.rotation.z = Math.PI / 4;
+    slantRail.receiveShadow = true;
+    scene.add(slantRail);
+
+    const headstock = new three.Mesh(
+      new three.BoxGeometry(chuckRadius * 1.7, chuckRadius * 1.6, headstockDepth),
+      castIron
+    );
+    headstock.position.set(0, 0, stockStartZ - chuckLength - headstockDepth / 2);
+    headstock.castShadow = true;
+    headstock.receiveShadow = true;
+    scene.add(headstock);
+    const spindleNose = new three.Mesh(
+      new three.CylinderGeometry(chuckRadius * 1.25, chuckRadius * 1.25, 4, 48),
+      new three.MeshStandardMaterial({ color: 0x64748b, metalness: 0.8, roughness: 0.3 })
+    );
+    spindleNose.rotation.x = Math.PI / 2;
+    spindleNose.position.z = stockStartZ - chuckLength - 2;
+    spindleNose.castShadow = true;
+    spindle.add(spindleNose);
+
     const chuck = new three.Mesh(
       new three.CylinderGeometry(chuckRadius, chuckRadius, chuckLength, 48),
       chuckSteel
@@ -538,120 +607,207 @@ function buildScene(
     chuck.position.z = chuckCenter;
     chuck.castShadow = true;
     spindle.add(chuck);
+    const chuckFlange = new three.Mesh(
+      new three.CylinderGeometry(chuckRadius * 1.13, chuckRadius * 1.13, 2, 48),
+      new three.MeshStandardMaterial({ color: 0x475569, metalness: 0.84, roughness: 0.27 })
+    );
+    chuckFlange.rotation.x = Math.PI / 2;
+    chuckFlange.position.z = stockStartZ - chuckLength - 1;
+    spindle.add(chuckFlange);
     const chuckFace = new three.Mesh(
       new three.CylinderGeometry(chuckRadius * 0.94, chuckRadius * 0.94, 1.2, 48),
       new three.MeshStandardMaterial({ color: 0x475569, metalness: 0.84, roughness: 0.24 })
     );
     chuckFace.rotation.x = Math.PI / 2;
-    chuckFace.position.z = chuckCenter - chuckLength / 2 + 0.6;
+    chuckFace.position.z = stockStartZ - 0.6;
     spindle.add(chuckFace);
 
     for (let index = 0; index < 3; index += 1) {
       const angle = (index / 3) * Math.PI * 2;
       const jawGroup = new three.Group();
       jawGroup.position.set(
-        Math.cos(angle) * chuckRadius * 0.86,
-        Math.sin(angle) * chuckRadius * 0.86,
-        chuckCenter + 2.5
+        Math.cos(angle) * (initial.stockRadius + 4),
+        Math.sin(angle) * (initial.stockRadius + 4),
+        stockStartZ + 5
       );
       jawGroup.rotation.z = angle;
-      const jaw = new three.Mesh(new three.BoxGeometry(8, 4, 9), jawSteel);
+      const jaw = new three.Mesh(new three.BoxGeometry(8, 4, 10), jawSteel);
       jaw.castShadow = true;
       jawGroup.add(jaw);
       const step = new three.Mesh(
-        new three.BoxGeometry(3.2, 3.2, 4),
+        new three.BoxGeometry(3.2, 3.2, 8),
         jawSteel
       );
-      step.position.set(-2.8, 0, -6.5);
+      step.position.set(-2.4, 0, 0);
       step.castShadow = true;
       jawGroup.add(step);
+      for (let tooth = 0; tooth < 5; tooth += 1) {
+        const rib = new three.Mesh(
+          new three.BoxGeometry(0.35, 3.1, 0.55),
+          new three.MeshStandardMaterial({ color: 0x64748b, metalness: 0.82, roughness: 0.3 })
+        );
+        rib.position.set(-3.82, 0, -3.8 + tooth * 1.5);
+        jawGroup.add(rib);
+      }
       spindle.add(jawGroup);
     }
 
     for (let index = 0; index < 3; index += 1) {
       const angle = (index / 3) * Math.PI * 2;
       const slot = new three.Mesh(
-        new three.BoxGeometry(chuckRadius * 0.66, 0.35, 0.12),
+        new three.BoxGeometry(chuckRadius * 0.9, 0.42, 0.16),
         new three.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.35, roughness: 0.65 })
       );
       slot.position.set(
         Math.cos(angle) * chuckRadius * 0.82,
         Math.sin(angle) * chuckRadius * 0.82,
-        chuckCenter - chuckLength / 2 + 0.7
+        stockStartZ - 0.6
       );
       slot.rotation.z = angle;
       spindle.add(slot);
+
+      const lockSocket = new three.Mesh(
+        new three.CylinderGeometry(1.15, 1.15, 0.5, 6),
+        new three.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.35, roughness: 0.6 })
+      );
+      lockSocket.rotation.x = Math.PI / 2;
+      lockSocket.position.set(
+        Math.cos(angle) * chuckRadius * 0.84,
+        Math.sin(angle) * chuckRadius * 0.84,
+        stockStartZ - 0.45
+      );
+      spindle.add(lockSocket);
     }
 
-    const initialGeometry = createTurningGeometry(three, [], []);
-    const initialCylinder = new three.Mesh(
-      new three.CylinderGeometry(
-        initialGeometry.stockRadius,
-        initialGeometry.stockRadius,
-        initialGeometry.maxZ - initialGeometry.minZ,
-        64
-      ),
-      new three.MeshStandardMaterial({
-        color: 0x9ca3af,
-        transparent: true,
-        opacity: 0.045,
-        depthWrite: false,
-        metalness: 0.75,
-        roughness: 0.3,
-        wireframe: true,
-      })
-    );
-    initialCylinder.rotation.x = Math.PI / 2;
-    initialCylinder.position.z = (initialGeometry.minZ + initialGeometry.maxZ) / 2;
-    spindle.add(initialCylinder);
-    initialStock = initialCylinder;
-
-    const turning = createTurningGeometry(three, [], []);
-    stock = new three.Mesh(turning.geometry, metal);
+    const turning = createTurningGeometry(three, blocks, []);
+    stock = new three.Mesh(turning.geometry, [roughSteel, turnedSteel]);
     stock.castShadow = true;
     stock.receiveShadow = true;
     spindle.add(stock);
 
+    const turretGroup = new three.Group();
+    const turretOffsetX = initial.stockRadius * 1.9;
+    const turretOffsetY = initial.stockRadius * 1.15;
+    const turret = new three.Mesh(
+      new three.CylinderGeometry(10, 10, 9, 8),
+      new three.MeshStandardMaterial({ color: 0x475569, metalness: 0.72, roughness: 0.36 })
+    );
+    turret.rotation.z = Math.PI / 2;
+    turret.position.set(turretOffsetX, turretOffsetY, 0);
+    turret.castShadow = true;
+    turretGroup.add(turret);
+    for (let station = 0; station < 8; station += 1) {
+      const angle = (station / 8) * Math.PI * 2;
+      const socket = new three.Mesh(
+        new three.CylinderGeometry(0.75, 0.75, 0.5, 6),
+        new three.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.35, roughness: 0.6 })
+      );
+      socket.rotation.z = Math.PI / 2;
+      socket.position.set(
+        turretOffsetX - 4.8,
+        turretOffsetY + Math.cos(angle) * 7.5,
+        Math.sin(angle) * 7.5
+      );
+      turretGroup.add(socket);
+    }
+
+    const crossSlide = new three.Mesh(
+      new three.BoxGeometry(initial.stockRadius * 1.5, 7, 22),
+      castIron
+    );
+    crossSlide.position.set(initial.stockRadius * 1.65, initial.stockRadius * 0.95, 0);
+    crossSlide.castShadow = true;
+    turretGroup.add(crossSlide);
+    const holderVectorLength = Math.hypot(turretOffsetX, turretOffsetY);
+    const holderStartDistance = initial.stockRadius + 2;
+    const holderLength = Math.max(10, holderVectorLength - holderStartDistance);
+    const holderAngle = Math.atan2(turretOffsetY, turretOffsetX);
+    const holderCenterDistance = holderStartDistance + holderLength / 2;
     const holder = new three.Mesh(
-      new three.BoxGeometry(10, 7, 6),
+      new three.BoxGeometry(holderLength, 8, 8),
       new three.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.68, roughness: 0.36 })
     );
-    holder.position.set(5, 0, 0);
-    holder.castShadow = true;
-    tool.add(holder);
-    const turret = new three.Mesh(
-      new three.CylinderGeometry(8, 8, 5, 8),
-      new three.MeshStandardMaterial({ color: 0x475569, metalness: 0.62, roughness: 0.42 })
+    holder.position.set(
+      Math.cos(holderAngle) * holderCenterDistance,
+      Math.sin(holderAngle) * holderCenterDistance,
+      0
     );
-    turret.position.set(8, -8, 0);
-    turret.rotation.z = Math.PI / 8;
-    turret.castShadow = true;
-    tool.add(turret);
+    holder.rotation.z = holderAngle;
+    holder.castShadow = true;
+    turretGroup.add(holder);
+
     const insertShape = new three.Shape();
-    insertShape.moveTo(-1, 0);
-    insertShape.lineTo(1.6, 1.35);
-    insertShape.lineTo(1.6, -1.35);
+    insertShape.moveTo(-0.3, 0.25);
+    insertShape.quadraticCurveTo(0, 0, 0.3, 0.25);
+    insertShape.lineTo(1.9, 3.65);
+    insertShape.lineTo(0, 7.3);
+    insertShape.lineTo(-1.9, 3.65);
     insertShape.closePath();
     const insert = new three.Mesh(
-      new three.ExtrudeGeometry(insertShape, { depth: 1.6, bevelEnabled: true, bevelSize: 0.15, bevelThickness: 0.12 }),
+      new three.ExtrudeGeometry(insertShape, {
+        depth: 1.8,
+        bevelEnabled: true,
+        bevelSize: 0.12,
+        bevelThickness: 0.12,
+      }),
       new three.MeshStandardMaterial({
         color: 0xeab308,
-        metalness: 0.72,
-        roughness: 0.24,
+        metalness: 0.78,
+        roughness: 0.22,
       })
     );
-    insert.position.z = -0.8;
+    insert.position.z = -0.9;
     insert.castShadow = true;
-    tool.add(insert);
+    turretGroup.add(insert);
+    const insertScrew = new three.Mesh(
+      new three.CylinderGeometry(0.7, 0.7, 0.5, 6),
+      new three.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.65, roughness: 0.35 })
+    );
+    insertScrew.rotation.x = Math.PI / 2;
+    insertScrew.position.set(0, 3.65, 0.94);
+    turretGroup.add(insertScrew);
+    const toolNose = new three.Mesh(
+      new three.SphereGeometry(0.4, 12, 8),
+      new three.MeshStandardMaterial({ color: 0xeab308, metalness: 0.78, roughness: 0.2 })
+    );
+    toolNose.position.set(0, 0.4, 0);
+    turretGroup.add(toolNose);
+    tool.add(turretGroup);
+
+    const tailstock = new three.Group();
+    const tailstockBody = new three.Mesh(
+      new three.BoxGeometry(chuckRadius * 1.8, chuckRadius * 1.6, tailstockLength * 0.7),
+      castIron
+    );
+    tailstockBody.position.z = tailstockStartZ + tailstockLength * 0.65;
+    tailstockBody.castShadow = true;
+    tailstock.add(tailstockBody);
+    const quill = new three.Mesh(
+      new three.CylinderGeometry(3, 3, tailstockLength * 0.55, 24),
+      new three.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.8, roughness: 0.28 })
+    );
+    quill.rotation.x = Math.PI / 2;
+    quill.position.z = tailstockStartZ + tailstockLength * 0.2;
+    tailstock.add(quill);
+    const center = new three.Mesh(
+      new three.ConeGeometry(2.4, 5, 24),
+      new three.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.84, roughness: 0.22 })
+    );
+    center.rotation.x = -Math.PI / 2;
+    center.position.z = tailstockStartZ - 1.5;
+    tailstock.add(center);
+    scene.add(tailstock);
 
     const axisGeometry = new three.BufferGeometry().setFromPoints([
-      new three.Vector3(0, 0, turning.minZ - 10),
-      new three.Vector3(0, 0, turning.maxZ + 10),
+      new three.Vector3(0, 0, machineStartZ - 8),
+      new three.Vector3(0, 0, machineEndZ + 8),
     ]);
-    scene.add(new three.Line(
-      axisGeometry,
-      new three.LineDashedMaterial({ color: 0x9ca3af, dashSize: 2, gapSize: 1.5 })
-    ));
+    scene.add(
+      new three.Line(
+        axisGeometry,
+        new three.LineDashedMaterial({ color: 0x9ca3af, dashSize: 2, gapSize: 1.5 })
+      )
+    );
   } else {
     const castIron = new three.MeshStandardMaterial({
       color: 0x475569,
@@ -802,10 +958,36 @@ function buildScene(
   }
 
   if (machine === 'lathe') {
-    addSceneLabel(three, labels, 'Mâm cặp 3 chấu', new three.Vector3(0, -latheRadius - 9, 3));
-    addSceneLabel(three, labels, 'Phôi thép', new three.Vector3(latheRadius + 10, 0, -12));
-    addSceneLabel(three, labels, 'Dao tiện / mảnh TiN', new three.Vector3(12, 9, -5));
-    addSceneLabel(three, labels, 'Gốc W (G54)', new three.Vector3(-10, 10, 3));
+    addSceneLabel(
+      three,
+      labels,
+      'Mâm cặp 3 chấu',
+      new three.Vector3(-latheRadius - 12, 0, latheStartZ - 5)
+    );
+    addSceneLabel(
+      three,
+      labels,
+      'Phôi thép',
+      new three.Vector3(-latheRadius - 12, latheRadius + 16, latheStartZ / 2)
+    );
+    addSceneLabel(
+      three,
+      labels,
+      'Dao tiện CNMG / DNMG',
+      new three.Vector3(latheRadius * 1.9 + 8, latheRadius * 1.4, latheStartZ / 2)
+    );
+    addSceneLabel(
+      three,
+      labels,
+      'Gốc W (G54)',
+      new three.Vector3(-latheRadius - 12, latheRadius + 16, 0)
+    );
+    addSceneLabel(
+      three,
+      labels,
+      'Chống tâm',
+      new three.Vector3(-latheRadius - 12, 0, latheTailstockZ - 8)
+    );
   } else {
     addSceneLabel(three, labels, 'Ê-tô thủy lực', new three.Vector3(25, 54, 12));
     addSceneLabel(three, labels, 'Phôi thép', new three.Vector3(25, 25, 9));
@@ -821,14 +1003,21 @@ function buildScene(
 
   const homeTarget = new three.Vector3(
     machine === 'mill' ? 25 : 0,
-    machine === 'mill' ? 25 : -latheRadius * 0.2,
-    machine === 'mill' ? -2 : -10
+    machine === 'mill' ? 25 : 0,
+    machine === 'mill' ? -2 : latheCenterZ
   );
-  const homePosition = new three.Vector3(
-    homeTarget.x + machineExtent * 2.5,
-    homeTarget.y + machineExtent * 2.5,
-    homeTarget.z + machineExtent * (machine === 'lathe' ? 1.05 : 2.2)
-  );
+  const latheCameraDistance = Math.max(machineExtent * 1.65, latheRadius * 4.8);
+  const homePosition = machine === 'lathe'
+    ? new three.Vector3(
+        homeTarget.x - latheCameraDistance * 0.81,
+        homeTarget.y + latheCameraDistance * 0.58,
+        homeTarget.z
+      )
+    : new three.Vector3(
+        homeTarget.x + machineExtent * 2.5,
+        homeTarget.y + machineExtent * 2.5,
+        homeTarget.z + machineExtent * 2.2
+      );
   camera.position.copy(homePosition);
   controls.target.copy(homeTarget);
   controls.update();
@@ -843,7 +1032,6 @@ function buildScene(
     tool,
     spindle,
     stock,
-    initialStock,
     coolantSpray,
     sparks,
     machiningMarks,
@@ -933,16 +1121,26 @@ function updateScene(
       const profile = createTurningGeometry(three, props.blocks, visibleSegments);
       resources.stock.geometry.dispose();
       resources.stock.geometry = profile.geometry;
-      if (resources.initialStock) {
-        resources.initialStock.geometry.dispose();
-        resources.initialStock.geometry = new three.CylinderGeometry(
-          profile.stockRadius,
-          profile.stockRadius,
-          profile.maxZ - profile.minZ,
-          64
+      const finishRingMaterial = new three.LineBasicMaterial({
+        color: 0xf1f5f9,
+        transparent: true,
+        opacity: 0.22,
+      });
+      for (let index = 3; index < profile.radii.length - 1; index += 5) {
+        if (profile.radii[index] >= profile.stockRadius - 0.05) continue;
+        const points = Array.from({ length: 64 }, (_, step) => {
+          const angle = (step / 64) * Math.PI * 2;
+          return new three.Vector3(
+            profile.radii[index] * Math.cos(angle),
+            profile.radii[index] * Math.sin(angle),
+            profile.sliceZ(index)
+          );
+        });
+        const ring = new three.LineLoop(
+          new three.BufferGeometry().setFromPoints(points),
+          finishRingMaterial
         );
-        resources.initialStock.rotation.x = Math.PI / 2;
-        resources.initialStock.position.z = (profile.minZ + profile.maxZ) / 2;
+        resources.machiningMarks.add(ring);
       }
     } else {
       const completedBlocks = props.blocks.slice(0, props.completedCount);
@@ -1157,10 +1355,18 @@ export default function CncToolpath3DView({
       camera.position.copy(homePosition);
     } else if (preset === 'front') {
       const distance = homePosition.distanceTo(homeTarget);
-      camera.position.set(homeTarget.x, homeTarget.y - distance, homeTarget.z + distance * 0.25);
+      if (machine === 'lathe') {
+        camera.position.set(homeTarget.x - distance, homeTarget.y + distance * 0.18, homeTarget.z);
+      } else {
+        camera.position.set(homeTarget.x, homeTarget.y - distance, homeTarget.z + distance * 0.25);
+      }
     } else {
       const distance = homePosition.distanceTo(homeTarget);
-      camera.position.set(homeTarget.x, homeTarget.y, homeTarget.z + distance);
+      if (machine === 'lathe') {
+        camera.position.set(homeTarget.x, homeTarget.y + distance, homeTarget.z);
+      } else {
+        camera.position.set(homeTarget.x, homeTarget.y, homeTarget.z + distance);
+      }
     }
     controls.update();
   };
@@ -1208,7 +1414,7 @@ export default function CncToolpath3DView({
         <span>
           {machine === 'lathe'
             ? 'Mâm cặp 3 chấu · phôi trụ · dao tiện hợp kim'
-            :             'Bàn T-slot · ê-tô thủy lực · phôi thép'}
+            : 'Bàn T-slot · ê-tô thủy lực · phôi thép'}
         </span>
         <span className="flex gap-3 font-mono">
           <span className="text-red-400">X</span>
