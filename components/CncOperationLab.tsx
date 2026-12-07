@@ -15,7 +15,7 @@ import {
 } from '@/data/cnc-operation-lab';
 import MemberAccount from '@/components/MemberAccount';
 import LabMemberProgress, { useLabProgress } from '@/components/LabMemberProgress';
-import CncToolpathSimulator from '@/components/CncToolpathSimulator';
+import CncToolpathSimulator, { type CncToolpathLaunch } from '@/components/CncToolpathSimulator';
 import GCodeTechnicalDiagram, { type GCodeMachine } from '@/components/cnc/GCodeTechnicalDiagram';
 
 type LabTab = 'turning' | 'lathe-operation' | 'milling' | 'mill-operation';
@@ -112,6 +112,131 @@ function getPracticalNote(machine: GCodeMachine, code: string) {
   return 'Đối chiếu cú pháp với manual đúng model máy, post và đơn vị đang dùng; mô phỏng trước khi chạy thực tế.';
 }
 
+function createSimulationProgram(machine: GCodeMachine, code: string) {
+  const command = code.toUpperCase();
+  const sourceLabel = code.replace(/[()\r\n]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 48);
+  if (machine === 'lathe') {
+    const setup = [`O0901 (DEMO · ${sourceLabel})`, 'T0202', 'G21 G90 G97 S600', 'M03', 'M08'];
+    const finish = ['G00 X35 Z5', 'M05', 'M09', 'M30'];
+    if (/G73|G72/.test(command)) {
+      return [
+        ...setup,
+        'G00 X42 Z2',
+        'G73 U2 R1',
+        'G73 P60 Q75 U0.4 W0.1 F0.2',
+        'N60 G00 X34 Z0',
+        'N65 G01 Z-10 F0.2',
+        'N70 G01 X24 Z-10',
+        'N75 G01 Z-30',
+        'G72 P60 Q75',
+        'G40',
+        ...finish,
+      ];
+    }
+    if (/G78/.test(command)) {
+      return [...setup, 'G00 X18 Z2', 'G78 X14 Z-12 F1', ...finish];
+    }
+    if (/G83/.test(command)) {
+      return [...setup, 'G00 X0 Z2', 'G98 G83 X0 Z-20 R2 Q5 F0.12', 'G80', ...finish];
+    }
+    if (/G02|G03/.test(command)) {
+      const arc = /G03/.test(command) ? 'G03' : 'G02';
+      return [
+        ...setup,
+        'G00 X30 Z2',
+        'G01 X25 Z0 F0.15',
+        `${arc} X20 Z-10 R8 F0.15`,
+        ...finish,
+      ];
+    }
+    if (/G90|G91/.test(command)) {
+      return [
+        ...setup,
+        'G00 X30 Z2',
+        'G91 G01 X-5 Z-10 F0.15',
+        'G90 G01 X25 Z-15 F0.15',
+        ...finish,
+      ];
+    }
+    return [...setup, 'G00 X30 Z2', 'G01 X25 Z-15 F0.15', ...finish];
+  }
+
+  const setup = [`O0902 (DEMO · ${sourceLabel})`, 'G21 G90 G17 G54', 'T01 M06', 'S800 M03', 'M08'];
+  const machineSetup = [`O0902 (DEMO · ${sourceLabel})`, 'G21 G90 G17 G54', 'T01 M06'];
+  const finish = ['G00 Z5', 'M05', 'M09', 'M30'];
+  if (/M98|M99/.test(command)) {
+    return [
+      ...setup,
+      'G00 X0 Y0 Z5',
+      'M98 P9004',
+      ...finish,
+      'O9004',
+      'G01 Z-2 F100',
+      'G01 X15 Y0',
+      'G01 X15 Y15',
+      'G00 Z5',
+      'M99',
+    ];
+  }
+  if (/G81|G82|G83|G84|G74|G98|G99/.test(command)) {
+    const cycle = /G84/.test(command)
+      ? 'G84 X10 Y10 Z-8 R2 F1'
+      : /G74/.test(command)
+        ? 'G74 X10 Y10 Z-8 R2 F1'
+        : /G83/.test(command)
+          ? 'G83 X10 Y10 Z-8 R2 Q3 F120'
+          : /G82/.test(command)
+            ? 'G82 X10 Y10 Z-8 R2 P300 F120'
+            : 'G81 X10 Y10 Z-8 R2 F120';
+    const retract = /G99/.test(command) ? 'G99' : 'G98';
+    const spindle = /G74/.test(command) ? 'M04' : 'M03';
+    return [
+      ...machineSetup,
+      `S800 ${spindle}`,
+      'M08',
+      'G00 X10 Y10 Z5',
+      `${retract} ${cycle}`,
+      'G80',
+      ...finish,
+    ];
+  }
+  if (/G41|G42/.test(command)) {
+    const compensation = /G42/.test(command) ? 'G42 D01' : 'G41 D01';
+    return [
+      ...setup,
+      'G00 X-5 Y-5 Z5',
+      'G01 Z-2 F100',
+      compensation,
+      'G01 X0 Y0',
+      'G01 X20 Y0',
+      'G01 X20 Y15',
+      'G40',
+      ...finish,
+    ];
+  }
+  if (/G90|G91/.test(command)) {
+    return [
+      ...setup,
+      'G00 X0 Y0 Z5',
+      'G01 Z-2 F100',
+      'G91 G01 X15 Y0',
+      'G01 X0 Y15',
+      'G90 G00 Z5',
+      'M05',
+      'M09',
+      'M30',
+    ];
+  }
+  return [
+    ...setup,
+    'G00 X0 Y0 Z5',
+    'G01 Z-2 F100',
+    'G01 X15 Y0',
+    'G01 X15 Y15',
+    ...finish,
+  ];
+}
+
 function highlightGCode(code: string) {
   return code.split(/(G\d+|M\d+|T\d+)/gi).map((part, index) => (
     /^[GMT]\d+$/i.test(part)
@@ -126,15 +251,32 @@ function GCodeCommandCard({
   title,
   description,
   example,
+  onRunSimulation,
 }: {
   machine: GCodeMachine;
   code: string;
   title: string;
   description: string;
   example?: string;
+  onRunSimulation: (machine: GCodeMachine, code: string) => void;
 }) {
   const commandContext = [code, example].filter(Boolean).join(' ');
   const parameters = getParameterNotes(machine, commandContext);
+  const [copyMessage, setCopyMessage] = useState('');
+  const codeExample = example ?? code;
+
+  const copyExample = async () => {
+    try {
+      await navigator.clipboard.writeText(codeExample);
+      setCopyMessage('Đã sao chép.');
+    } catch (error) {
+      setCopyMessage(
+        error instanceof Error
+          ? `Không sao chép được: ${error.message}`
+          : 'Không sao chép được. Hãy chọn và sao chép mã thủ công.',
+      );
+    }
+  };
 
   return (
     <article className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900/70">
@@ -147,10 +289,47 @@ function GCodeCommandCard({
           {highlightGCode(code)}
         </code>
       </header>
-      <div className="border-y border-slate-200 bg-slate-50 p-2 dark:border-slate-700 dark:bg-slate-950/60 sm:p-3">
-        <GCodeTechnicalDiagram machine={machine} code={code} example={example} />
-      </div>
-      <div className="space-y-4 p-4 sm:p-5">
+      <div className="space-y-4 border-t border-slate-200 p-3 dark:border-slate-700 sm:p-4">
+        <div
+          className="overflow-x-auto rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-500 sm:overflow-visible"
+          tabIndex={0}
+          aria-label="Sơ đồ kỹ thuật, cuộn ngang trên màn hình nhỏ"
+        >
+          <div className="min-w-[480px] sm:min-w-0">
+            <GCodeTechnicalDiagram machine={machine} code={code} />
+          </div>
+        </div>
+        <div className="overflow-hidden rounded-lg border border-slate-700 bg-slate-900 text-slate-100">
+          <div className="flex flex-col items-start justify-between gap-2 border-b border-slate-700 px-3 py-2 sm:flex-row sm:items-center">
+            <span className="font-mono text-[9px] font-bold uppercase tracking-wider text-slate-400">
+              Ví dụ · FANUC
+            </span>
+            <div className="flex w-full flex-wrap gap-2 sm:w-auto sm:flex-nowrap">
+              <button
+                type="button"
+                onClick={copyExample}
+                className="min-h-8 rounded-md border border-slate-600 px-2.5 text-[11px] font-semibold text-slate-200 transition hover:border-sky-400 hover:text-white"
+              >
+                Copy
+              </button>
+              <button
+                type="button"
+                onClick={() => onRunSimulation(machine, code)}
+                className="min-h-8 flex-1 rounded-md bg-sky-600 px-2.5 text-[11px] font-semibold text-white transition hover:bg-sky-500 sm:flex-none"
+              >
+                Chạy thử trên mô phỏng 3D
+              </button>
+            </div>
+          </div>
+          <code className="block whitespace-pre-wrap break-words px-3 py-2.5 font-mono text-xs leading-relaxed text-emerald-200">
+            {codeExample}
+          </code>
+          {copyMessage && (
+            <p className="border-t border-slate-700 px-3 py-1.5 text-[10px] text-slate-300" aria-live="polite">
+              {copyMessage}
+            </p>
+          )}
+        </div>
         <p className="text-sm leading-relaxed text-slate-700 dark:text-slate-300">{description}</p>
         <div>
           <h5 className="text-xs font-bold uppercase tracking-wide text-slate-700 dark:text-slate-200">
@@ -421,6 +600,7 @@ export default function CncOperationLab() {
   const [examAnswer, setExamAnswer] = useState('');
   const [examResult, setExamResult] = useState<boolean | null>(null);
   const [examScore, setExamScore] = useState(0);
+  const [simulationLaunch, setSimulationLaunch] = useState<CncToolpathLaunch | null>(null);
   const progress = useLabProgress('cnc', topicId);
   const completedIds = new Set([...progress.completedIds, ...localCompletedIds]);
   const completedTotal = completedIds.size;
@@ -436,6 +616,21 @@ export default function CncOperationLab() {
     ? `O${programCallMatch[1].slice(-4)}`
     : null;
   const examComplete = examIndex >= cncOperationExam.length;
+
+  const runSimulation = (machine: GCodeMachine, code: string) => {
+    const lines = createSimulationProgram(machine, code);
+    setSimulationLaunch((current) => ({
+      requestId: (current?.requestId ?? 0) + 1,
+      machine,
+      lines,
+    }));
+    window.setTimeout(() => {
+      document.getElementById('cnc-toolpath-simulator')?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'start',
+      });
+    }, 0);
+  };
 
   const completeStep = (progressId: string) => {
     setLocalCompletedIds((ids) => (ids.includes(progressId) ? ids : [...ids, progressId]));
@@ -589,6 +784,7 @@ export default function CncOperationLab() {
                 title={item.title}
                 description={item.detail}
                 example={item.example}
+                onRunSimulation={runSimulation}
               />
             ))}
           </div>
@@ -620,6 +816,7 @@ export default function CncOperationLab() {
                       title={`${cycle.title} · block ${index + 1}`}
                       description={line.explanation}
                       example={line.code}
+                      onRunSimulation={runSimulation}
                     />
                   </li>
                 ))}
@@ -685,6 +882,7 @@ export default function CncOperationLab() {
                 title={item.title}
                 description={item.detail}
                 example={item.example}
+                onRunSimulation={runSimulation}
               />
             ))}
           </div>
@@ -701,6 +899,7 @@ export default function CncOperationLab() {
                 title={cycle.title}
                 description={cycle.detail}
                 example={cycle.code}
+                onRunSimulation={runSimulation}
               />
             ))}
           </div>
@@ -938,7 +1137,10 @@ export default function CncOperationLab() {
         </article>
       </section>
 
-      <CncToolpathSimulator />
+      <CncToolpathSimulator
+        key={simulationLaunch?.requestId ?? 0}
+        launch={simulationLaunch}
+      />
     </div>
   );
 }

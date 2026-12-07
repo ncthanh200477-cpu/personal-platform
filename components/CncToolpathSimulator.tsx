@@ -8,6 +8,12 @@ import {
 import CncToolpath3DView from './CncToolpath3DView';
 
 export type MachineMode = CncToolpathSample['machine'];
+export interface CncToolpathLaunch {
+  requestId: number;
+  machine: MachineMode;
+  lines: string[];
+}
+
 type MoveKind = 'rapid' | 'linear' | 'arc-cw' | 'arc-ccw' | 'cycle' | 'modal';
 type Compensation = 'left' | 'right' | null;
 
@@ -933,19 +939,23 @@ function SvgToolpath({
   );
 }
 
-export default function CncToolpathSimulator() {
+export default function CncToolpathSimulator({
+  launch,
+}: {
+  launch: CncToolpathLaunch | null;
+}) {
   const initialSample = cncToolpathSamples[0];
-  const [sampleId, setSampleId] = useState(initialSample.id);
-  const [machine, setMachine] = useState<MachineMode>(initialSample.machine);
-  const [codeLines, setCodeLines] = useState<string[]>(initialSample.lines);
+  const [sampleId, setSampleId] = useState(launch ? '' : initialSample.id);
+  const [machine, setMachine] = useState<MachineMode>(launch?.machine ?? initialSample.machine);
+  const [codeLines, setCodeLines] = useState<string[]>(launch?.lines ?? initialSample.lines);
   const [speed, setSpeed] = useState(1);
-  const [viewMode, setViewMode] = useState<'2d' | '3d'>('2d');
-  const [hasOpened3D, setHasOpened3D] = useState(false);
-  const [isPlaying, setIsPlaying] = useState(false);
+  const [viewMode, setViewMode] = useState<'2d' | '3d'>(launch ? '3d' : '2d');
+  const [hasOpened3D, setHasOpened3D] = useState(Boolean(launch));
+  const [isPlaying, setIsPlaying] = useState(Boolean(launch));
   const [playbackMode, setPlaybackMode] = useState<'auto' | 'single'>('auto');
   const [playbackDirection, setPlaybackDirection] = useState<1 | -1>(1);
   const [completedCount, setCompletedCount] = useState(0);
-  const [activeIndex, setActiveIndex] = useState<number | null>(null);
+  const [activeIndex, setActiveIndex] = useState<number | null>(launch ? 0 : null);
   const [blockProgress, setBlockProgress] = useState(0);
   const blockProgressRef = useRef(0);
   const blocks = useMemo(() => parseProgram(codeLines, machine), [codeLines, machine]);
@@ -1175,7 +1185,10 @@ export default function CncToolpathSimulator() {
         );
 
   return (
-    <section className="mt-14 border-t border-slate-200 pt-10 dark:border-slate-800 sm:mt-16 sm:pt-12">
+    <section
+      id="cnc-toolpath-simulator"
+      className="mt-14 scroll-mt-24 border-t border-slate-200 pt-10 dark:border-slate-800 sm:mt-16 sm:pt-12"
+    >
       <div className="mb-6">
         <p className="font-mono text-xs uppercase tracking-[0.18em] text-sky-700 dark:text-sky-300">
           INTERACTIVE CNC SIMULATOR
@@ -1185,6 +1198,7 @@ export default function CncToolpathSimulator() {
         </h2>
         <p className="mt-2 max-w-3xl text-sm leading-relaxed text-slate-600 dark:text-slate-400">
           Chuyển tức thì giữa tiện X–Z và phay X–Y–Z; chọn bài mẫu hoặc sửa từng block.
+          Nút Chạy thử trên thẻ lệnh sẽ nạp một chương trình demo số hóa theo nhóm mã.
           Đây là mô phỏng học tập, không kết nối hoặc điều khiển máy CNC.
         </p>
       </div>
