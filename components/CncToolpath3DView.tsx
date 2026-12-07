@@ -14,7 +14,21 @@ import type {
 type ThreeNamespace = typeof import('three');
 type VisualKind = 'rapid' | 'cut' | 'arc';
 type VisualSegment = { start: Position; end: Position; kind: VisualKind };
-type CameraPreset = 'isometric' | 'front' | 'top' | 'reset';
+type CameraPreset = 'isometric' | 'front' | 'right' | 'top' | 'reset';
+type SceneUpdateProps = Pick<
+  CncToolpath3DViewProps,
+  | 'machine'
+  | 'blocks'
+  | 'completedCount'
+  | 'activeIndex'
+  | 'progress'
+  | 'currentPosition'
+  | 'toolName'
+  | 'spindleDirection'
+  | 'playbackDirection'
+  | 'spindleSpeed'
+  | 'coolant'
+>;
 
 interface CncToolpath3DViewProps {
   active: boolean;
@@ -26,8 +40,21 @@ interface CncToolpath3DViewProps {
   currentPosition: Position;
   toolName: string;
   spindleDirection: -1 | 0 | 1;
+  playbackDirection: -1 | 1;
   spindleSpeed: number | null;
+  feed: number | null;
   coolant: boolean;
+  isPlaying: boolean;
+  isComplete: boolean;
+  speed: number;
+  timelineProgress: number;
+  onStop: () => void;
+  onStepBack: () => void;
+  onReverse: () => void;
+  onPlay: () => void;
+  onSingleBlock: () => void;
+  onSeek: (progress: number) => void;
+  onSpeedChange: (speed: number) => void;
 }
 
 interface SceneResources {
@@ -40,6 +67,9 @@ interface SceneResources {
   tool: THREE.Group;
   spindle: THREE.Group;
   stock: THREE.Mesh;
+  toolStandbyPosition: THREE.Vector3;
+  stockShell: THREE.Mesh | null;
+  stockOutline: THREE.LineSegments;
   coolantSpray: THREE.Group;
   sparks: THREE.Group;
   machiningMarks: THREE.Group;
@@ -54,7 +84,10 @@ interface SceneResources {
 }
 
 const buttonClass =
-  'min-h-8 rounded-md border border-slate-700 px-2.5 text-[10px] font-semibold text-slate-300 transition hover:border-sky-400 hover:text-sky-200';
+  'min-h-8 rounded-md border border-slate-300 bg-white px-2.5 text-[10px] font-semibold text-slate-700 transition hover:border-blue-500 hover:text-blue-700';
+
+const playbackButtonClass =
+  'inline-flex min-h-9 items-center justify-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:border-blue-500 hover:text-blue-700 disabled:cursor-not-allowed disabled:opacity-40';
 
 function distance(first: Position, second: Position) {
   return Math.hypot(
@@ -302,15 +335,24 @@ function addLine(
   const geometry = new three.BufferGeometry().setFromPoints([start, end]);
   const material =
     segment.kind === 'rapid'
-      ? new three.LineDashedMaterial({ color: 0xff5555, dashSize: 1.5, gapSize: 1 })
+      ? new three.LineDashedMaterial({ color: 0xdc2626, dashSize: 1.5, gapSize: 1 })
       : new three.LineBasicMaterial({
-          color: segment.kind === 'arc' ? 0x4ade80 : 0x38bdf8,
+          color: 0x0284c7,
           transparent: true,
           opacity: 0.95,
         });
   const line = new three.Line(geometry, material);
   if (segment.kind === 'rapid') line.computeLineDistances();
   target.add(line);
+}
+
+function addCadOutline(three: ThreeNamespace, mesh: THREE.Mesh) {
+  const outline = new three.LineSegments(
+    new three.EdgesGeometry(mesh.geometry, 18),
+    new three.LineBasicMaterial({ color: 0x1e293b })
+  );
+  mesh.add(outline);
+  return outline;
 }
 
 function clearGroup(group: THREE.Group) {
@@ -365,8 +407,8 @@ function addSceneLabel(
   canvas.height = 128;
   const context = canvas.getContext('2d');
   if (!context) return;
-  context.fillStyle = 'rgba(7, 17, 30, 0.88)';
-  context.strokeStyle = '#38bdf8';
+  context.fillStyle = 'rgba(255, 255, 255, 0.94)';
+  context.strokeStyle = '#0284c7';
   context.lineWidth = 5;
   context.beginPath();
   context.roundRect(8, 8, 496, 112, 22);
@@ -375,7 +417,7 @@ function addSceneLabel(
   context.font = 'bold 42px Arial, sans-serif';
   context.textAlign = 'center';
   context.textBaseline = 'middle';
-  context.fillStyle = '#e0f2fe';
+  context.fillStyle = '#0f172a';
   context.fillText(text, 256, 64, 460);
   const texture = new three.CanvasTexture(canvas);
   texture.colorSpace = three.SRGBColorSpace;
@@ -420,12 +462,13 @@ function buildScene(
   blocks: MotionBlock[]
 ): SceneResources {
   const scene = new three.Scene();
-  scene.background = new three.Color('#06101e');
+  scene.background = null;
   const camera = new three.PerspectiveCamera(42, 1, 0.1, 1000);
   camera.position.set(82, 82, 72);
-  const renderer = new three.WebGLRenderer({ antialias: true, alpha: false });
+  const renderer = new three.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setSize(mount.clientWidth || 640, mount.clientHeight || 390);
+  renderer.setClearColor(0xffffff, 0);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = three.PCFShadowMap;
   renderer.outputColorSpace = three.SRGBColorSpace;
@@ -436,7 +479,7 @@ function buildScene(
   const roomEnvironment = new RoomEnvironmentClass();
   const environmentTexture = pmremGenerator.fromScene(roomEnvironment, 0.04).texture;
   scene.environment = environmentTexture;
-  scene.environmentIntensity = 0.72;
+  scene.environmentIntensity = 0.55;
   roomEnvironment.traverse((object) => {
     if (object instanceof three.Mesh) {
       object.geometry.dispose();
@@ -451,9 +494,9 @@ function buildScene(
   controls.dampingFactor = 0.08;
   controls.target.set(0, 0, 0);
 
-  scene.add(new three.AmbientLight(0xb9c9d8, 1.25));
-  const keyLight = new three.DirectionalLight(0xfff1d6, 3.2);
-  keyLight.position.set(65, 75, 110);
+  scene.add(new three.AmbientLight(0xf8fafc, 2));
+  const keyLight = new three.DirectionalLight(0xffffff, 2.8);
+  keyLight.position.set(65, 90, 110);
   keyLight.castShadow = true;
   keyLight.shadow.mapSize.set(2048, 2048);
   keyLight.shadow.camera.left = -80;
@@ -463,28 +506,16 @@ function buildScene(
   keyLight.shadow.bias = -0.00015;
   keyLight.shadow.radius = 4;
   scene.add(keyLight);
-  const fillLight = new three.DirectionalLight(0xa6d7ff, 1.9);
+  const fillLight = new three.DirectionalLight(0xdbeafe, 1.2);
   fillLight.position.set(-80, -45, 30);
-  fillLight.castShadow = true;
-  fillLight.shadow.mapSize.set(1024, 1024);
-  fillLight.shadow.bias = -0.0002;
-  fillLight.shadow.radius = 4;
   scene.add(fillLight);
-  scene.add(new three.AxesHelper(28));
-
-  const grid = new three.GridHelper(100, 40, 0x31516d, 0x1e344a);
-  if (machine === 'lathe') {
-    grid.position.y = -55;
-  } else {
-    grid.rotation.x = Math.PI / 2;
-    grid.position.z = -14;
-  }
-  scene.add(grid);
 
   const spindle = new three.Group();
   scene.add(spindle);
   const tool = new three.Group();
   scene.add(tool);
+  const workholding = new three.Group();
+  scene.add(workholding);
   const rapidPath = new three.Group();
   const cuttingPath = new three.Group();
   const machiningMarks = new three.Group();
@@ -507,21 +538,23 @@ function buildScene(
   );
 
   const roughSteel = new three.MeshStandardMaterial({
-    color: 0xb8c3ce,
-    metalness: 0.85,
+    color: 0x1d4ed8,
+    metalness: 0.62,
     roughness: 0.5,
   });
   const turnedSteel = new three.MeshStandardMaterial({
-    color: 0xe2e8f0,
+    color: 0x1d4ed8,
     metalness: 0.92,
     roughness: 0.15,
   });
   let stock: THREE.Mesh;
+  let stockShell: THREE.Mesh | null = null;
+  let stockOutline: THREE.LineSegments;
   let machineExtent = 50;
   let latheRadius = 15;
   let latheStartZ = -33;
-  let latheTailstockZ = 28;
   let latheCenterZ = -10;
+  let toolStandbyPosition = new three.Vector3(25, 25, 20);
 
   if (machine === 'lathe') {
     const initial = createTurningGeometry(three, blocks, []);
@@ -529,17 +562,13 @@ function buildScene(
     const stockStartZ = initial.minZ;
     const chuckLength = Math.max(12, initial.stockRadius * 0.38);
     const headstockDepth = initial.stockRadius * 1.2;
-    const tailstockStartZ = 4;
-    const tailstockLength = Math.max(24, initial.stockRadius * 1.4);
-    const machineStartZ = stockStartZ - chuckLength - headstockDepth;
-    const machineEndZ = tailstockStartZ + tailstockLength;
+    const machineStartZ = stockStartZ - chuckLength;
+    const machineEndZ = initial.maxZ;
     const machineLength = machineEndZ - machineStartZ;
     machineExtent = Math.max(initial.stockRadius * 3, machineLength * 0.72);
     latheStartZ = stockStartZ;
-    latheTailstockZ = machineEndZ;
-    latheCenterZ = (machineStartZ + machineEndZ) / 2;
-    grid.position.y = -initial.stockRadius * 2.1;
-    grid.scale.set(1, 1, machineLength / 100);
+    latheCenterZ = (initial.minZ + initial.maxZ) / 2;
+    toolStandbyPosition = new three.Vector3(0, initial.stockRadius + 6, 2);
 
     const chuckRadius = initial.stockRadius * 1.25;
     const chuckCenter = stockStartZ - chuckLength / 2;
@@ -554,15 +583,16 @@ function buildScene(
       roughness: 0.3,
     });
     const jawSteel = new three.MeshStandardMaterial({
-      color: 0xcbd5e1,
-      metalness: 0.82,
-      roughness: 0.24,
+      color: 0xd4c59a,
+      metalness: 0.42,
+      roughness: 0.42,
     });
 
     const latheBed = new three.Mesh(
       new three.BoxGeometry(chuckRadius * 2.4, chuckRadius * 0.45, machineLength),
       castIron
     );
+    latheBed.visible = false;
     latheBed.position.set(0, -chuckRadius * 1.35, latheCenterZ);
     latheBed.castShadow = true;
     latheBed.receiveShadow = true;
@@ -577,6 +607,7 @@ function buildScene(
       new three.BoxGeometry(chuckRadius * 1.8, chuckRadius * 0.24, machineLength * 0.9),
       railMaterial
     );
+    slantRail.visible = false;
     slantRail.position.set(chuckRadius * 0.42, -chuckRadius * 1.3, latheCenterZ);
     slantRail.rotation.z = Math.PI / 4;
     slantRail.receiveShadow = true;
@@ -586,6 +617,7 @@ function buildScene(
       new three.BoxGeometry(chuckRadius * 1.7, chuckRadius * 1.6, headstockDepth),
       castIron
     );
+    headstock.visible = false;
     headstock.position.set(0, 0, stockStartZ - chuckLength - headstockDepth / 2);
     headstock.castShadow = true;
     headstock.receiveShadow = true;
@@ -594,6 +626,7 @@ function buildScene(
       new three.CylinderGeometry(chuckRadius * 1.25, chuckRadius * 1.25, 4, 48),
       new three.MeshStandardMaterial({ color: 0x64748b, metalness: 0.8, roughness: 0.3 })
     );
+    spindleNose.visible = false;
     spindleNose.rotation.x = Math.PI / 2;
     spindleNose.position.z = stockStartZ - chuckLength - 2;
     spindleNose.castShadow = true;
@@ -603,6 +636,7 @@ function buildScene(
       new three.CylinderGeometry(chuckRadius, chuckRadius, chuckLength, 48),
       chuckSteel
     );
+    chuck.visible = false;
     chuck.rotation.x = Math.PI / 2;
     chuck.position.z = chuckCenter;
     chuck.castShadow = true;
@@ -611,6 +645,7 @@ function buildScene(
       new three.CylinderGeometry(chuckRadius * 1.13, chuckRadius * 1.13, 2, 48),
       new three.MeshStandardMaterial({ color: 0x475569, metalness: 0.84, roughness: 0.27 })
     );
+    chuckFlange.visible = false;
     chuckFlange.rotation.x = Math.PI / 2;
     chuckFlange.position.z = stockStartZ - chuckLength - 1;
     spindle.add(chuckFlange);
@@ -618,6 +653,7 @@ function buildScene(
       new three.CylinderGeometry(chuckRadius * 0.94, chuckRadius * 0.94, 1.2, 48),
       new three.MeshStandardMaterial({ color: 0x475569, metalness: 0.84, roughness: 0.24 })
     );
+    chuckFace.visible = false;
     chuckFace.rotation.x = Math.PI / 2;
     chuckFace.position.z = stockStartZ - 0.6;
     spindle.add(chuckFace);
@@ -633,6 +669,7 @@ function buildScene(
       jawGroup.rotation.z = angle;
       const jaw = new three.Mesh(new three.BoxGeometry(8, 4, 10), jawSteel);
       jaw.castShadow = true;
+      addCadOutline(three, jaw);
       jawGroup.add(jaw);
       const step = new three.Mesh(
         new three.BoxGeometry(3.2, 3.2, 8),
@@ -640,6 +677,7 @@ function buildScene(
       );
       step.position.set(-2.4, 0, 0);
       step.castShadow = true;
+      addCadOutline(three, step);
       jawGroup.add(step);
       for (let tooth = 0; tooth < 5; tooth += 1) {
         const rib = new three.Mesh(
@@ -658,6 +696,7 @@ function buildScene(
         new three.BoxGeometry(chuckRadius * 0.9, 0.42, 0.16),
         new three.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.35, roughness: 0.65 })
       );
+      slot.visible = false;
       slot.position.set(
         Math.cos(angle) * chuckRadius * 0.82,
         Math.sin(angle) * chuckRadius * 0.82,
@@ -670,6 +709,7 @@ function buildScene(
         new three.CylinderGeometry(1.15, 1.15, 0.5, 6),
         new three.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.35, roughness: 0.6 })
       );
+      lockSocket.visible = false;
       lockSocket.rotation.x = Math.PI / 2;
       lockSocket.position.set(
         Math.cos(angle) * chuckRadius * 0.84,
@@ -684,6 +724,28 @@ function buildScene(
     stock.castShadow = true;
     stock.receiveShadow = true;
     spindle.add(stock);
+    stockOutline = addCadOutline(three, stock);
+    stockShell = new three.Mesh(
+      new three.CylinderGeometry(
+        initial.stockRadius + 2.5,
+        initial.stockRadius + 2.5,
+        initial.maxZ - initial.minZ,
+        64
+      ),
+      new three.MeshStandardMaterial({
+        color: 0x94a3b8,
+        metalness: 0.48,
+        roughness: 0.58,
+        transparent: true,
+        opacity: 0.32,
+        depthWrite: false,
+      })
+    );
+    stockShell.rotation.x = Math.PI / 2;
+    stockShell.position.z = (initial.minZ + initial.maxZ) / 2;
+    stockShell.renderOrder = 1;
+    addCadOutline(three, stockShell);
+    spindle.add(stockShell);
 
     const turretGroup = new three.Group();
     const turretOffsetX = initial.stockRadius * 1.9;
@@ -773,30 +835,38 @@ function buildScene(
     toolNose.position.set(0, 0.4, 0);
     turretGroup.add(toolNose);
     tool.add(turretGroup);
+    turretGroup.visible = false;
 
-    const tailstock = new three.Group();
-    const tailstockBody = new three.Mesh(
-      new three.BoxGeometry(chuckRadius * 1.8, chuckRadius * 1.6, tailstockLength * 0.7),
-      castIron
+    const toolHolderHeight = initial.stockRadius + 20;
+    const toolHolder = new three.Mesh(
+      new three.BoxGeometry(8, toolHolderHeight, 8),
+      new three.MeshStandardMaterial({ color: 0x64748b, metalness: 0.58, roughness: 0.38 })
     );
-    tailstockBody.position.z = tailstockStartZ + tailstockLength * 0.65;
-    tailstockBody.castShadow = true;
-    tailstock.add(tailstockBody);
-    const quill = new three.Mesh(
-      new three.CylinderGeometry(3, 3, tailstockLength * 0.55, 24),
-      new three.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.8, roughness: 0.28 })
+    toolHolder.position.y = toolHolderHeight / 2 + 3;
+    toolHolder.castShadow = true;
+    addCadOutline(three, toolHolder);
+    tool.add(toolHolder);
+
+    const cadInsertShape = new three.Shape();
+    cadInsertShape.moveTo(0, 0);
+    cadInsertShape.lineTo(-2.1, 3);
+    cadInsertShape.lineTo(-1.5, 6);
+    cadInsertShape.lineTo(1.5, 6);
+    cadInsertShape.lineTo(2.1, 3);
+    cadInsertShape.closePath();
+    const cadInsert = new three.Mesh(
+      new three.ExtrudeGeometry(cadInsertShape, {
+        depth: 2.4,
+        bevelEnabled: true,
+        bevelSize: 0.1,
+        bevelThickness: 0.1,
+      }),
+      new three.MeshStandardMaterial({ color: 0xef4444, metalness: 0.42, roughness: 0.3 })
     );
-    quill.rotation.x = Math.PI / 2;
-    quill.position.z = tailstockStartZ + tailstockLength * 0.2;
-    tailstock.add(quill);
-    const center = new three.Mesh(
-      new three.ConeGeometry(2.4, 5, 24),
-      new three.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.84, roughness: 0.22 })
-    );
-    center.rotation.x = -Math.PI / 2;
-    center.position.z = tailstockStartZ - 1.5;
-    tailstock.add(center);
-    scene.add(tailstock);
+    cadInsert.position.z = -1.2;
+    cadInsert.castShadow = true;
+    addCadOutline(three, cadInsert);
+    tool.add(cadInsert);
 
     const axisGeometry = new three.BufferGeometry().setFromPoints([
       new three.Vector3(0, 0, machineStartZ - 8),
@@ -818,15 +888,18 @@ function buildScene(
       new three.BoxGeometry(90, 90, 10),
       castIron
     );
+    bed.visible = false;
     bed.position.z = -20;
     bed.receiveShadow = true;
     scene.add(bed);
     const column = new three.Mesh(new three.BoxGeometry(18, 24, 66), castIron);
+    column.visible = false;
     column.position.set(25, -40, 13);
     column.castShadow = true;
     column.receiveShadow = true;
     scene.add(column);
     const crossBeam = new three.Mesh(new three.BoxGeometry(72, 18, 14), castIron);
+    crossBeam.visible = false;
     crossBeam.position.set(25, -40, 48);
     crossBeam.castShadow = true;
     scene.add(crossBeam);
@@ -834,6 +907,7 @@ function buildScene(
       new three.BoxGeometry(78, 78, 5),
       new three.MeshStandardMaterial({ color: 0x64748b, metalness: 0.82, roughness: 0.28 })
     );
+    table.visible = false;
     table.position.z = -12.5;
     table.receiveShadow = true;
     scene.add(table);
@@ -842,17 +916,19 @@ function buildScene(
         new three.BoxGeometry(76, 1.1, 0.15),
         new three.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.5, roughness: 0.4 })
       );
+      slot.visible = false;
       slot.position.set(0, y, -9.9);
       scene.add(slot);
     }
 
     const viseBase = new three.Mesh(
-      new three.BoxGeometry(68, 58, 4),
-      new three.MeshStandardMaterial({ color: 0x334155, metalness: 0.68, roughness: 0.38 })
+      new three.BoxGeometry(64, 56, 3),
+      new three.MeshStandardMaterial({ color: 0x335c81, metalness: 0.68, roughness: 0.38 })
     );
-    viseBase.position.set(25, 25, -6);
+    viseBase.position.set(25, 25, -13.5);
     viseBase.castShadow = true;
     viseBase.receiveShadow = true;
+    addCadOutline(three, viseBase);
     scene.add(viseBase);
     const viseJawMaterial = new three.MeshStandardMaterial({
       color: 0x94a3b8,
@@ -864,46 +940,45 @@ function buildScene(
       jaw.position.set(x, 25, 1.5);
       jaw.castShadow = true;
       jaw.receiveShadow = true;
+      addCadOutline(three, jaw);
       scene.add(jaw);
       const jawCap = new three.Mesh(
         new three.BoxGeometry(5.3, 54, 1.2),
         new three.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.85, roughness: 0.24 })
       );
       jawCap.position.set(x, 25, 7.6);
+      addCadOutline(three, jawCap);
       scene.add(jawCap);
     }
 
     const stockMaterial = new three.MeshStandardMaterial({
-      color: 0xb8c3ce,
-      metalness: 0.85,
-      roughness: 0.25,
+      color: 0x8c7853,
+      metalness: 0.64,
+      roughness: 0.38,
     });
     stock = new three.Mesh(new three.BoxGeometry(50, 50, 12), stockMaterial);
     stock.position.set(25, 25, -6);
     stock.castShadow = true;
     stock.receiveShadow = true;
     scene.add(stock);
-    const edges = new three.LineSegments(
-      new three.EdgesGeometry(stock.geometry),
-      new three.LineBasicMaterial({ color: 0xcbd5e1, transparent: true, opacity: 0.42 })
-    );
-    edges.position.copy(stock.position);
-    scene.add(edges);
+    stockOutline = addCadOutline(three, stock);
 
     const spindleHousing = new three.Mesh(
       new three.CylinderGeometry(5.5, 5.5, 20, 32),
-      castIron
+      new three.MeshStandardMaterial({ color: 0x335c81, metalness: 0.78, roughness: 0.28 })
     );
     spindleHousing.rotation.x = Math.PI / 2;
     spindleHousing.position.z = 17;
+    spindleHousing.visible = false;
     tool.add(spindleHousing);
     const bt40Taper = new three.Mesh(
       new three.CylinderGeometry(4.2, 2.4, 8, 32),
-      new three.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.8, roughness: 0.28 })
+      new three.MeshStandardMaterial({ color: 0x335c81, metalness: 0.8, roughness: 0.28 })
     );
     bt40Taper.rotation.x = Math.PI / 2;
     bt40Taper.position.z = 16;
     bt40Taper.castShadow = true;
+    addCadOutline(three, bt40Taper);
     tool.add(bt40Taper);
     const holderFlange = new three.Mesh(
       new three.CylinderGeometry(4.4, 4.4, 2, 32),
@@ -911,18 +986,20 @@ function buildScene(
     );
     holderFlange.rotation.x = Math.PI / 2;
     holderFlange.position.z = 21;
+    addCadOutline(three, holderFlange);
     tool.add(holderFlange);
     const cutter = new three.Mesh(
       new three.CylinderGeometry(1.7, 1.2, 16, 20),
       new three.MeshStandardMaterial({
-        color: 0xe2e8f0,
-        metalness: 0.86,
-        roughness: 0.2,
+        color: 0xd97706,
+        metalness: 0.78,
+        roughness: 0.24,
       })
     );
     cutter.rotation.x = Math.PI / 2;
     cutter.position.z = 7;
     cutter.castShadow = true;
+    addCadOutline(three, cutter);
     spindle.add(cutter);
     const cutterTip = new three.Mesh(
       new three.ConeGeometry(1.2, 3, 20),
@@ -931,6 +1008,7 @@ function buildScene(
     cutterTip.rotation.x = -Math.PI / 2;
     cutterTip.position.z = 1.5;
     cutterTip.castShadow = true;
+    addCadOutline(three, cutterTip);
     spindle.add(cutterTip);
     const fluteMaterial = new three.MeshStandardMaterial({
       color: 0x64748b,
@@ -955,6 +1033,7 @@ function buildScene(
       spindle.add(fluteLine);
     }
     tool.add(spindle);
+    stockShell = null;
   }
 
   if (machine === 'lathe') {
@@ -981,12 +1060,6 @@ function buildScene(
       labels,
       'Gốc W (G54)',
       new three.Vector3(-latheRadius - 12, latheRadius + 16, 0)
-    );
-    addSceneLabel(
-      three,
-      labels,
-      'Chống tâm',
-      new three.Vector3(-latheRadius - 12, 0, latheTailstockZ - 8)
     );
   } else {
     addSceneLabel(three, labels, 'Ê-tô thủy lực', new three.Vector3(25, 54, 12));
@@ -1032,6 +1105,9 @@ function buildScene(
     tool,
     spindle,
     stock,
+    toolStandbyPosition,
+    stockShell,
+    stockOutline,
     coolantSpray,
     sparks,
     machiningMarks,
@@ -1053,6 +1129,7 @@ function buildScene(
     currentPosition: initialPosition,
     toolName: 'T0202',
     spindleDirection: 0,
+    playbackDirection: 1,
     spindleSpeed: null,
     coolant: false,
   });
@@ -1061,13 +1138,17 @@ function buildScene(
 
 function updateScene(
   resources: SceneResources,
-  props: Omit<CncToolpath3DViewProps, 'active'>
+  props: SceneUpdateProps
 ) {
   const { three } = resources;
   const { machine } = props;
+  const completedCountForScene =
+    props.playbackDirection === -1 && props.activeIndex !== null
+      ? Math.min(props.completedCount, props.activeIndex)
+      : props.completedCount;
   const visibleSegments = getVisibleSegments(
     props.blocks,
-    props.completedCount,
+    completedCountForScene,
     props.activeIndex,
     props.progress,
     machine
@@ -1121,6 +1202,8 @@ function updateScene(
       const profile = createTurningGeometry(three, props.blocks, visibleSegments);
       resources.stock.geometry.dispose();
       resources.stock.geometry = profile.geometry;
+      resources.stockOutline.geometry.dispose();
+      resources.stockOutline.geometry = new three.EdgesGeometry(profile.geometry, 18);
       const finishRingMaterial = new three.LineBasicMaterial({
         color: 0xf1f5f9,
         transparent: true,
@@ -1143,7 +1226,7 @@ function updateScene(
         resources.machiningMarks.add(ring);
       }
     } else {
-      const completedBlocks = props.blocks.slice(0, props.completedCount);
+      const completedBlocks = props.blocks.slice(0, completedCountForScene);
       if (props.activeIndex !== null && props.progress >= 0.5) {
         completedBlocks.push(props.blocks[props.activeIndex]);
       }
@@ -1169,10 +1252,13 @@ function updateScene(
     resources.lastVisualKey = visualKey;
   }
 
-  const toolPosition = positionToWorld(props.currentPosition, machine, three);
+  const activeBlock = props.activeIndex === null ? null : props.blocks[props.activeIndex];
+  const toolPosition =
+    machine === 'lathe' && props.activeIndex === null && props.completedCount === 0
+      ? resources.toolStandbyPosition
+      : positionToWorld(props.currentPosition, machine, three);
   resources.tool.position.copy(toolPosition);
   resources.cuttingLight.position.copy(toolPosition);
-  const activeBlock = props.activeIndex === null ? null : props.blocks[props.activeIndex];
   const inMaterial = machine === 'lathe'
     ? props.currentPosition.z <= 0 && props.currentPosition.x > 0
     : props.currentPosition.z < 0;
@@ -1223,8 +1309,21 @@ export default function CncToolpath3DView({
   currentPosition,
   toolName,
   spindleDirection,
+  playbackDirection,
   spindleSpeed,
+  feed,
   coolant,
+  isPlaying,
+  isComplete,
+  speed,
+  timelineProgress,
+  onStop,
+  onStepBack,
+  onReverse,
+  onPlay,
+  onSingleBlock,
+  onSeek,
+  onSpeedChange,
 }: CncToolpath3DViewProps) {
   const mountRef = useRef<HTMLDivElement>(null);
   const resourcesRef = useRef<SceneResources | null>(null);
@@ -1238,8 +1337,21 @@ export default function CncToolpath3DView({
     currentPosition,
     toolName,
     spindleDirection,
+    playbackDirection,
     spindleSpeed,
+    feed,
     coolant,
+    isPlaying,
+    isComplete,
+    speed,
+    timelineProgress,
+    onStop,
+    onStepBack,
+    onReverse,
+    onPlay,
+    onSingleBlock,
+    onSeek,
+    onSpeedChange,
   });
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [errorMessage, setErrorMessage] = useState('');
@@ -1255,8 +1367,21 @@ export default function CncToolpath3DView({
       currentPosition,
       toolName,
       spindleDirection,
+      playbackDirection,
       spindleSpeed,
+      feed,
       coolant,
+      isPlaying,
+      isComplete,
+      speed,
+      timelineProgress,
+      onStop,
+      onStepBack,
+      onReverse,
+      onPlay,
+      onSingleBlock,
+      onSeek,
+      onSpeedChange,
     };
   }, [
     machine,
@@ -1267,8 +1392,21 @@ export default function CncToolpath3DView({
     currentPosition,
     toolName,
     spindleDirection,
+    playbackDirection,
     spindleSpeed,
+    feed,
     coolant,
+    isPlaying,
+    isComplete,
+    speed,
+    timelineProgress,
+    onStop,
+    onStepBack,
+    onReverse,
+    onPlay,
+    onSingleBlock,
+    onSeek,
+    onSpeedChange,
   ]);
 
   useEffect(() => {
@@ -1360,24 +1498,32 @@ export default function CncToolpath3DView({
       } else {
         camera.position.set(homeTarget.x, homeTarget.y - distance, homeTarget.z + distance * 0.25);
       }
-    } else {
+    } else if (preset === 'top') {
       const distance = homePosition.distanceTo(homeTarget);
       if (machine === 'lathe') {
         camera.position.set(homeTarget.x, homeTarget.y + distance, homeTarget.z);
       } else {
         camera.position.set(homeTarget.x, homeTarget.y, homeTarget.z + distance);
       }
+    } else {
+      const distance = homePosition.distanceTo(homeTarget);
+      if (machine === 'lathe') {
+        camera.position.set(homeTarget.x + distance, homeTarget.y + distance * 0.15, homeTarget.z);
+      } else {
+        camera.position.set(homeTarget.x + distance, homeTarget.y, homeTarget.z + distance * 0.2);
+      }
     }
     controls.update();
   };
 
   return (
-    <div className="overflow-hidden rounded-xl border border-slate-700 bg-[#06101e]">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-700 px-3 py-2">
+    <div className="overflow-hidden rounded-xl border border-slate-300 bg-white shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-2">
         <div className="flex flex-wrap gap-1.5" aria-label="Góc nhìn mô phỏng 3D">
           <button type="button" className={buttonClass} onClick={() => chooseCamera('isometric')}>Góc nhìn trục đo (Isometric 3D)</button>
           <button type="button" className={buttonClass} onClick={() => chooseCamera('front')}>Mặt chính diện</button>
           <button type="button" className={buttonClass} onClick={() => chooseCamera('top')}>Nhìn từ trên (Top)</button>
+          <button type="button" className={buttonClass} onClick={() => chooseCamera('right')}>Nhìn bên phải (Right)</button>
           <button type="button" className={buttonClass} onClick={() => chooseCamera('reset')}>Reset Camera</button>
           <button
             type="button"
@@ -1398,19 +1544,125 @@ export default function CncToolpath3DView({
         </span>
       </div>
       <div className="relative h-[390px] min-h-64 w-full">
-        <div ref={mountRef} className="h-full w-full" aria-label="Khung mô phỏng WebGL 3D" />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-br from-white to-[#eef2f6]" />
+        <div ref={mountRef} className="absolute inset-0 h-full w-full" aria-label="Khung mô phỏng WebGL 3D" />
+        <div className="absolute right-3 top-3 z-10 rounded-lg border border-slate-300/90 bg-white/90 p-2 shadow-sm">
+          <p className="mb-1 text-center font-mono text-[8px] uppercase tracking-wider text-slate-500">ViewCube</p>
+          <div className="grid grid-cols-2 gap-1">
+            {([
+              ['top', 'Top'],
+              ['front', 'Front'],
+              ['right', 'Right'],
+              ['isometric', 'Iso'],
+            ] as const).map(([preset, label]) => (
+              <button
+                key={preset}
+                type="button"
+                className="rounded border border-slate-300 bg-slate-50 px-2 py-1 text-[9px] font-semibold text-slate-700 hover:border-sky-500 hover:bg-sky-50"
+                onClick={() => chooseCamera(preset)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <svg
+          className="pointer-events-none absolute bottom-3 left-3 z-10 h-16 w-16"
+          viewBox="0 0 64 64"
+          role="img"
+          aria-label="Trục tọa độ X đỏ, Y xanh lá, Z xanh dương"
+        >
+          <circle cx="18" cy="46" r="3" fill="#334155" />
+          <path d="M18 46H48M18 46V14M18 46L38 58" stroke="#64748b" strokeWidth="1.5" />
+          <path d="M43 42L49 46L43 50" fill="none" stroke="#dc2626" strokeWidth="2" />
+          <path d="M14 20L18 14L22 20" fill="none" stroke="#16a34a" strokeWidth="2" />
+          <path d="M32 56L38 59L37 52" fill="none" stroke="#2563eb" strokeWidth="2" />
+          <text x="51" y="49" fill="#dc2626" fontSize="9" fontWeight="bold">X</text>
+          <text x="15" y="11" fill="#16a34a" fontSize="9" fontWeight="bold">Y</text>
+          <text x="39" y="63" fill="#2563eb" fontSize="9" fontWeight="bold">Z</text>
+        </svg>
         {status === 'loading' && (
-          <p className="absolute inset-0 grid place-items-center bg-[#06101e]/80 text-sm text-sky-200">
+          <p className="absolute inset-0 z-20 grid place-items-center bg-white/80 text-sm text-slate-700">
             Đang khởi tạo mô phỏng WebGL…
           </p>
         )}
         {status === 'error' && (
-          <p role="alert" className="absolute inset-x-4 bottom-4 rounded-lg border border-rose-400/40 bg-rose-950/90 p-3 text-xs leading-relaxed text-rose-100">
+          <p role="alert" className="absolute inset-x-4 bottom-4 z-20 rounded-lg border border-rose-300 bg-white/95 p-3 text-xs leading-relaxed text-rose-800">
             {errorMessage} Bạn vẫn có thể tiếp tục với chế độ 2D.
           </p>
         )}
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-700 px-3 py-2 text-[10px] text-slate-400">
+      <div className="flex flex-wrap items-center gap-2 border-t border-slate-200 bg-slate-50 px-3 py-2">
+        <button type="button" className={playbackButtonClass} onClick={onStop}>Dừng</button>
+        <button type="button" className={playbackButtonClass} onClick={onStepBack} disabled={timelineProgress <= 0}>Lùi 1 bước</button>
+        <button type="button" className={playbackButtonClass} onClick={onReverse} disabled={timelineProgress <= 0}>
+          {isPlaying && playbackDirection === -1 ? 'Dừng lùi' : 'Chạy lùi'}
+        </button>
+        <button
+          type="button"
+          className={`${playbackButtonClass} ${isPlaying ? 'border-blue-600 bg-blue-600 text-white hover:text-white' : ''}`}
+          onClick={onPlay}
+          disabled={!isPlaying && isComplete}
+        >
+          {isPlaying ? 'Tạm dừng' : 'Chạy tiến'}
+        </button>
+        <button type="button" className={playbackButtonClass} onClick={onSingleBlock} disabled={isPlaying || isComplete}>
+          Tiến 1 bước
+        </button>
+        <label className="ml-auto flex items-center gap-2 font-mono text-[10px] text-slate-600">
+          <span>{speed.toFixed(1)}x</span>
+          <input
+            type="range"
+            min="0.5"
+            max="2"
+            step="0.1"
+            value={speed}
+            onChange={(event) => onSpeedChange(Number(event.currentTarget.value))}
+            aria-label="Tốc độ mô phỏng"
+            className="w-24 accent-sky-600"
+          />
+        </label>
+      </div>
+      <div className="border-t border-slate-200 bg-white px-3 py-2">
+        <div className="relative h-4 overflow-hidden rounded-full bg-slate-200">
+          <div
+            className="absolute inset-0 opacity-80"
+            style={{
+              background:
+                blocks.length === 0
+                  ? '#cbd5e1'
+                  : `linear-gradient(90deg, ${blocks
+                      .map((block, index) => {
+                        const color = block.kind === 'rapid' ? '#dc2626' : '#0284c7';
+                        return `${color} ${(index / blocks.length) * 100}% ${((index + 1) / blocks.length) * 100}%`;
+                      })
+                      .join(', ')})`,
+            }}
+          />
+          <div
+            className="absolute inset-y-0 left-0 bg-white/50"
+            style={{ width: `${timelineProgress * 100}%` }}
+          />
+          <input
+            type="range"
+            min="0"
+            max="1"
+            step="0.001"
+            value={timelineProgress}
+            onChange={(event) => onSeek(Number(event.currentTarget.value))}
+            aria-label="Tiến độ mô phỏng G-code"
+            className="absolute inset-0 h-full w-full cursor-pointer appearance-none bg-transparent [&::-webkit-slider-thumb]:h-3 [&::-webkit-slider-thumb]:w-3 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-slate-900 [&::-moz-range-thumb]:h-3 [&::-moz-range-thumb]:w-3 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-slate-900"
+          />
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-slate-200 bg-slate-50 px-3 py-2 font-mono text-[9px] text-slate-600">
+        <span>Stock: Phôi chuẩn</span>
+        <span>Step: {activeIndex === null ? completedCount : activeIndex + 1}/{blocks.length}</span>
+        <span>X: {currentPosition.x.toFixed(2)} Y: {currentPosition.y.toFixed(2)} Z: {currentPosition.z.toFixed(2)}</span>
+        <span>Feed: {feed ?? '---'}</span>
+        <span>Spin: {spindleDirection ? `${spindleSpeed ?? '---'} rpm` : 'OFF'}</span>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-white px-3 py-2 text-[10px] text-slate-500">
         <span>
           {machine === 'lathe'
             ? 'Mâm cặp 3 chấu · phôi trụ · dao tiện hợp kim'

@@ -943,13 +943,19 @@ export default function CncToolpathSimulator() {
   const [hasOpened3D, setHasOpened3D] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
   const [playbackMode, setPlaybackMode] = useState<'auto' | 'single'>('auto');
+  const [playbackDirection, setPlaybackDirection] = useState<1 | -1>(1);
   const [completedCount, setCompletedCount] = useState(0);
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const [blockProgress, setBlockProgress] = useState(0);
   const blockProgressRef = useRef(0);
   const blocks = useMemo(() => parseProgram(codeLines, machine), [codeLines, machine]);
   const activeBlockIndex =
-    activeIndex ?? (isPlaying && completedCount < blocks.length ? completedCount : null);
+    activeIndex ??
+    (isPlaying
+      ? playbackDirection === 1
+        ? completedCount < blocks.length ? completedCount : null
+        : completedCount > 0 ? completedCount - 1 : null
+      : null);
   const activeBlock =
     activeBlockIndex === null ? null : blocks[activeBlockIndex] ?? null;
   const activeMoveDuration = activeBlock
@@ -998,10 +1004,12 @@ export default function CncToolpathSimulator() {
         ) ?? null);
   const displayTool = statusBlock?.tool ?? 'T0202';
   const toolDiameter = statusBlock?.toolDiameter ?? 5;
-  const isComplete = completedCount >= blocks.length && blocks.length > 0;
+  const isComplete =
+    completedCount >= blocks.length && activeIndex === null && blocks.length > 0;
 
   const stopSimulation = () => {
     setIsPlaying(false);
+    setPlaybackDirection(1);
     setCompletedCount(0);
     setActiveIndex(null);
     setBlockProgress(0);
@@ -1011,18 +1019,30 @@ export default function CncToolpathSimulator() {
   useEffect(() => {
     if (!isPlaying) return;
 
-    const block = blocks[completedCount];
+    const blockIndex =
+      activeIndex ??
+      (playbackDirection === 1 ? completedCount : completedCount - 1);
+    const block = blocks[blockIndex];
     if (!block) return;
 
-    const initialProgress = blockProgressRef.current;
+    const initialProgress =
+      activeIndex === null && playbackDirection === -1
+        ? 1
+        : blockProgressRef.current;
     const fullDuration = Math.max(300, Math.min(1800, block.distance * 12)) / speed + block.dwellMs;
-    const remainingDuration = Math.max(1, fullDuration * (1 - initialProgress));
+    const remainingDuration = Math.max(
+      1,
+      fullDuration * (playbackDirection === 1 ? 1 - initialProgress : initialProgress)
+    );
     const startedAt = performance.now();
     let frameId = 0;
 
     const animate = (now: number) => {
       const fraction = Math.min(1, (now - startedAt) / remainingDuration);
-      const nextProgress = initialProgress + (1 - initialProgress) * fraction;
+      const nextProgress =
+        playbackDirection === 1
+          ? initialProgress + (1 - initialProgress) * fraction
+          : initialProgress * (1 - fraction);
       blockProgressRef.current = nextProgress;
       setBlockProgress(nextProgress);
 
@@ -1034,13 +1054,18 @@ export default function CncToolpathSimulator() {
       blockProgressRef.current = 0;
       setBlockProgress(0);
       setActiveIndex(null);
-      setCompletedCount((count) => count + 1);
-      if (playbackMode === 'single' || completedCount + 1 >= blocks.length) setIsPlaying(false);
+      if (playbackDirection === 1) {
+        setCompletedCount((count) => count + 1);
+        if (playbackMode === 'single' || blockIndex + 1 >= blocks.length) setIsPlaying(false);
+      } else {
+        setCompletedCount((count) => (blockIndex < count ? blockIndex : count));
+        if (playbackMode === 'single' || blockIndex === 0) setIsPlaying(false);
+      }
     };
 
     frameId = requestAnimationFrame(animate);
     return () => cancelAnimationFrame(frameId);
-  }, [isPlaying, blocks, completedCount, playbackMode, speed]);
+  }, [isPlaying, blocks, completedCount, activeIndex, playbackMode, playbackDirection, speed]);
 
   const loadSample = (nextSampleId: string) => {
     const sample = cncToolpathSamples.find((item) => item.id === nextSampleId);
@@ -1073,7 +1098,8 @@ export default function CncToolpathSimulator() {
       setIsPlaying(false);
       return;
     }
-    if (isComplete || blocks.length === 0) return;
+    if (blocks.length === 0 || (isComplete && activeIndex === null)) return;
+    setPlaybackDirection(1);
     setPlaybackMode('auto');
     if (activeIndex === null) setActiveIndex(completedCount);
     setIsPlaying(true);
@@ -1081,10 +1107,72 @@ export default function CncToolpathSimulator() {
 
   const runSingleBlock = () => {
     if (isPlaying || isComplete || blocks.length === 0) return;
+    setPlaybackDirection(1);
     setPlaybackMode('single');
     if (activeIndex === null) setActiveIndex(completedCount);
     setIsPlaying(true);
   };
+
+  const stepBack = () => {
+    if (blocks.length === 0) return;
+    setIsPlaying(false);
+    setPlaybackDirection(1);
+    const index = Math.max(0, (activeIndex ?? completedCount) - 1);
+    setCompletedCount(index);
+    setActiveIndex(index);
+    blockProgressRef.current = 0;
+    setBlockProgress(0);
+  };
+
+  const runReverse = () => {
+    if (blocks.length === 0) return;
+    if (isPlaying && playbackDirection === -1) {
+      setIsPlaying(false);
+      return;
+    }
+    if (activeIndex === null) {
+      if (completedCount === 0) return;
+      setActiveIndex(completedCount - 1);
+      blockProgressRef.current = 1;
+      setBlockProgress(1);
+    }
+    setPlaybackDirection(-1);
+    setPlaybackMode('auto');
+    setIsPlaying(true);
+  };
+
+  const seekTimeline = (value: number) => {
+    if (blocks.length === 0) return;
+    setIsPlaying(false);
+    setPlaybackDirection(1);
+    if (value >= 1) {
+      setCompletedCount(blocks.length);
+      setActiveIndex(null);
+      blockProgressRef.current = 0;
+      setBlockProgress(0);
+      return;
+    }
+    const position = Math.max(0, value) * blocks.length;
+    const index = Math.min(blocks.length - 1, Math.floor(position));
+    const progress = position - index;
+    setCompletedCount(index);
+    setActiveIndex(index);
+    blockProgressRef.current = progress;
+    setBlockProgress(progress);
+  };
+
+  const timelineProgress =
+    blocks.length === 0
+      ? 0
+      : Math.max(
+          0,
+          Math.min(
+            1,
+            (activeBlockIndex === null
+              ? completedCount
+              : activeBlockIndex + movementProgress) / blocks.length
+          )
+        );
 
   return (
     <section className="mt-14 border-t border-slate-200 pt-10 dark:border-slate-800 sm:mt-16 sm:pt-12">
@@ -1342,13 +1430,26 @@ export default function CncToolpathSimulator() {
                 currentPosition={currentPosition}
                 toolName={displayTool}
                 spindleDirection={statusBlock?.spindleDirection ?? 0}
+                playbackDirection={playbackDirection}
                 spindleSpeed={statusBlock?.spindle ?? null}
+                feed={statusBlock?.feed ?? null}
                 coolant={statusBlock?.coolant ?? false}
+                isPlaying={isPlaying}
+                isComplete={isComplete}
+                speed={speed}
+                timelineProgress={timelineProgress}
+                onStop={stopSimulation}
+                onStepBack={stepBack}
+                onReverse={runReverse}
+                onPlay={togglePlay}
+                onSingleBlock={runSingleBlock}
+                onSeek={seekTimeline}
+                onSpeedChange={setSpeed}
               />
             </div>
           )}
 
-          <div className="mt-3 grid grid-cols-2 gap-2 rounded-xl border border-sky-900/70 bg-[#06101e] p-3 font-mono text-[11px] text-sky-100 sm:grid-cols-4">
+          <div className={`mt-3 grid grid-cols-2 gap-2 rounded-xl border border-sky-900/70 bg-[#06101e] p-3 font-mono text-[11px] text-sky-100 sm:grid-cols-4 ${viewMode === '3d' ? 'hidden' : ''}`}>
             <div>
               <p className="text-[9px] uppercase text-slate-500">X · Machine</p>
               <p>{formatCoordinate(currentPosition.x)}</p>
@@ -1399,7 +1500,7 @@ export default function CncToolpathSimulator() {
             </div>
           </div>
 
-          <div className="mt-3 flex flex-wrap gap-2" aria-label="Điều khiển mô phỏng">
+          <div className={`mt-3 flex flex-wrap gap-2 ${viewMode === '3d' ? 'hidden' : ''}`} aria-label="Điều khiển mô phỏng">
             <button
               type="button"
               onClick={togglePlay}
@@ -1440,7 +1541,7 @@ export default function CncToolpathSimulator() {
             </label>
           </div>
 
-          <div className="mt-3 flex flex-wrap gap-4 text-[10px] text-slate-500 dark:text-slate-400">
+          <div className={`mt-3 flex flex-wrap gap-4 text-[10px] text-slate-500 dark:text-slate-400 ${viewMode === '3d' ? 'hidden' : ''}`}>
             <span className="inline-flex items-center gap-1.5"><i className="h-px w-5 border-t-2 border-dashed border-red-400" /> G00 · chạy nhanh</span>
             <span className="inline-flex items-center gap-1.5"><i className="h-0.5 w-5 bg-sky-400" /> G01 · cắt thẳng</span>
             <span className="inline-flex items-center gap-1.5"><i className="h-0.5 w-5 bg-green-400" /> G02/G03 · cung tròn</span>
