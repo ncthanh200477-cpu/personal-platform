@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { getAboutData } from '@/lib/queries/public';
+import LocalizedText from '@/components/LocalizedText';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,7 +15,7 @@ export default async function AboutPage() {
             Biography &amp; Academic Trajectory
           </p>
           <h1 className="mt-3 text-4xl font-bold tracking-tight text-white md:text-5xl">
-            {profile?.full_name || 'Hồ sơ Chuyên gia'}
+            {profile?.full_name || <LocalizedText vi="Hồ sơ Chuyên gia" en="Professional Profile" />}
           </h1>
           <p className="mt-3 text-lg text-slate-300">
             {profile?.professional_title}
@@ -28,7 +29,9 @@ export default async function AboutPage() {
 
         <div className="grid gap-12 md:grid-cols-3">
           <div className="md:col-span-2 space-y-6">
-            <h2 className="text-xl font-semibold text-white">Hành trình &amp; Triết lý Chuyên môn</h2>
+            <h2 className="text-xl font-semibold text-white">
+              <LocalizedText vi="Hành trình & Triết lý Chuyên môn" en="Professional Journey & Philosophy" />
+            </h2>
             <div className="whitespace-pre-line leading-relaxed text-slate-300">
               {profile?.full_biography || profile?.short_bio}
             </div>
@@ -36,10 +39,12 @@ export default async function AboutPage() {
 
           <aside className="space-y-6 rounded-xl border border-slate-800 bg-[#112240] p-6">
             <h3 className="font-mono text-xs uppercase tracking-wider text-amber-400">
-              Trụ cột Nghiên cứu
+              <LocalizedText vi="Trụ cột Nghiên cứu" en="Research Focus" />
             </h3>
             {domains.length === 0 ? (
-              <p className="text-sm text-slate-400">Chưa có lĩnh vực nào được cập nhật trong CMS.</p>
+              <p className="text-sm text-slate-400">
+                <LocalizedText vi="Chưa có lĩnh vực nào được cập nhật trong CMS." en="No research areas have been added to the CMS yet." />
+              </p>
             ) : (
               <ul className="space-y-4">
                 {domains.map((domain: any) => (
@@ -57,7 +62,7 @@ export default async function AboutPage() {
                 href="/contact"
                 className="block w-full rounded-lg bg-amber-400 px-4 py-2.5 text-center text-sm font-semibold text-[#0A192F] transition hover:bg-amber-300"
               >
-                Kết nối &amp; Hợp tác
+                <LocalizedText vi="Kết nối & Hợp tác" en="Connect & Collaborate" />
               </Link>
             </div>
           </aside>
@@ -65,7 +70,9 @@ export default async function AboutPage() {
 
         {roadmap.length > 0 && (
           <section className="mt-16 border-t border-slate-800 pt-12">
-            <h2 className="text-2xl font-bold text-white">Các cột mốc phát triển tiêu biểu</h2>
+            <h2 className="text-2xl font-bold text-white">
+              <LocalizedText vi="Các cột mốc phát triển tiêu biểu" en="Selected Development Milestones" />
+            </h2>
             <div className="mt-6 grid gap-4 md:grid-cols-2">
               {roadmap.slice(0, 4).map((item: any) => (
                 <div key={item.id} className="rounded-xl border border-slate-800 bg-[#112240] p-5">

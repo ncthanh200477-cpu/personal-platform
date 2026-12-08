@@ -17,15 +17,23 @@ import MemberAccount from '@/components/MemberAccount';
 import LabMemberProgress, { useLabProgress } from '@/components/LabMemberProgress';
 import CncToolpathSimulator, { type CncToolpathLaunch } from '@/components/CncToolpathSimulator';
 import GCodeTechnicalDiagram, { type GCodeMachine } from '@/components/cnc/GCodeTechnicalDiagram';
+import LocalizedText from '@/components/LocalizedText';
 
 type LabTab = 'turning' | 'lathe-operation' | 'milling' | 'mill-operation';
 
 const topicId = 'cnc-operation-fanuc-21m';
-const tabs: { id: LabTab; index: string; label: string; detail: string }[] = [
-  { id: 'turning', index: '01', label: 'Lập trình tiện', detail: 'Fanuc nhóm C' },
-  { id: 'lathe-operation', index: '02', label: 'Vận hành máy tiện', detail: 'Fanuc 21M / 0-T' },
-  { id: 'milling', index: '03', label: 'Lập trình phay', detail: 'Chu trình lỗ · Subprogram' },
-  { id: 'mill-operation', index: '04', label: 'Vận hành máy phay', detail: 'Checklist · Sát hạch' },
+const tabs: {
+  id: LabTab;
+  index: string;
+  label: string;
+  labelEn: string;
+  detail: string;
+  detailEn: string;
+}[] = [
+  { id: 'turning', index: '01', label: 'Lập trình tiện', labelEn: 'Turning programming', detail: 'Fanuc nhóm C', detailEn: 'Fanuc Group C' },
+  { id: 'lathe-operation', index: '02', label: 'Vận hành máy tiện', labelEn: 'Lathe operation', detail: 'Fanuc 21M / 0-T', detailEn: 'Fanuc 21M / 0-T' },
+  { id: 'milling', index: '03', label: 'Lập trình phay', labelEn: 'Milling programming', detail: 'Chu trình lỗ · Subprogram', detailEn: 'Hole cycles · Subprograms' },
+  { id: 'mill-operation', index: '04', label: 'Vận hành máy phay', labelEn: 'Mill operation', detail: 'Checklist · Sát hạch', detailEn: 'Checklist · Assessment' },
 ];
 
 const cardClass =
@@ -687,7 +695,7 @@ export default function CncOperationLab() {
               href="/cnc-lab"
               className="font-mono text-xs text-sky-700 transition hover:text-sky-900 dark:text-sky-300 dark:hover:text-white"
             >
-              ← CNC &amp; Mastercam Interactive Lab
+              <LocalizedText vi="← CNC & Mastercam Interactive Lab" en="← CNC & Mastercam Interactive Lab" />
             </Link>
             <MemberAccount nextPath="/cnc-operation-lab" />
           </div>
@@ -695,32 +703,36 @@ export default function CncOperationLab() {
             FANUC 21M / 0-T · TURNING · MILLING
           </p>
           <h1 className="mt-3 max-w-4xl text-3xl font-bold tracking-tight text-slate-950 dark:text-white sm:text-4xl lg:text-5xl">
-            Phòng Lab Lập trình &amp; Vận hành CNC (Hệ Fanuc 21M)
+            <LocalizedText vi="Phòng Lab Lập trình & Vận hành CNC (Hệ Fanuc 21M)" en="CNC Programming & Operation Lab (Fanuc 21M)" />
           </h1>
           <p className="mt-4 max-w-3xl leading-relaxed text-slate-600 dark:text-slate-300">
-            Tra cứu G-code tiện/phay, phân tích chu trình, luyện thao tác theo từng bước và làm bài sát hạch.
-            Mọi ví dụ trên trang chỉ là mô phỏng học tập, không điều khiển máy.
+            <LocalizedText
+              vi="Tra cứu G-code tiện/phay, phân tích chu trình, luyện thao tác theo từng bước và làm bài sát hạch. Mọi ví dụ trên trang chỉ là mô phỏng học tập, không điều khiển máy."
+              en="Explore turning/milling G-code, analyze cycles, practice step-by-step procedures, and complete an assessment. All examples are educational simulations and do not control a machine."
+            />
           </p>
           <div className="mt-6 flex flex-wrap gap-2 font-mono text-[10px] text-slate-600 dark:text-slate-300 sm:text-[11px]">
             <span className="rounded-full border border-slate-300 bg-white/80 px-3 py-1 dark:border-slate-700 dark:bg-slate-900/60">
-              4 PHÂN KHU TƯƠNG TÁC
+              <LocalizedText vi="4 PHÂN KHU TƯƠNG TÁC" en="4 INTERACTIVE SECTIONS" />
             </span>
             <span className="rounded-full border border-slate-300 bg-white/80 px-3 py-1 dark:border-slate-700 dark:bg-slate-900/60">
-              {latheOperationSteps.length + millingOperationSteps.length} BƯỚC THỰC HÀNH
+              <LocalizedText
+                vi={`${latheOperationSteps.length + millingOperationSteps.length} BƯỚC THỰC HÀNH`}
+                en={`${latheOperationSteps.length + millingOperationSteps.length} PRACTICE STEPS`}
+              />
             </span>
             <span className="rounded-full border border-slate-300 bg-white/80 px-3 py-1 dark:border-slate-700 dark:bg-slate-900/60">
-              {cncOperationExam.length} CÂU SÁT HẠCH
+              <LocalizedText vi={`${cncOperationExam.length} CÂU SÁT HẠCH`} en={`${cncOperationExam.length} ASSESSMENT QUESTIONS`} />
             </span>
           </div>
         </div>
       </header>
 
       <aside className="mt-4 rounded-xl border border-amber-300/70 bg-amber-50/90 px-4 py-3 text-sm leading-relaxed text-amber-950 dark:border-amber-900/80 dark:bg-amber-950/30 dark:text-amber-100">
-        <strong>An toàn trước khi vận hành:</strong> Đây là học liệu mô phỏng. Mã lệnh, số offset, hành trình,
-        tốc độ và chu trình có thể khác theo cấu hình máy/post. Chỉ thực hành trên máy thật khi đã được huấn luyện,
-        có che chắn và người hướng dẫn; luôn đối chiếu tài liệu máy và chạy mô phỏng/SINGLE BLOCK theo quy trình xưởng.
-        {' '}PDF giáo trình nguồn chưa có trong workspace, nên các ví dụ O0010/O0011 và câu sát hạch hiện được dựng theo
-        nội dung cụ thể trong yêu cầu, chưa thể đối chiếu nguyên văn với tài liệu.
+        <LocalizedText
+          vi="An toàn trước khi vận hành: Đây là học liệu mô phỏng. Mã lệnh, số offset, hành trình, tốc độ và chu trình có thể khác theo cấu hình máy/post. Chỉ thực hành trên máy thật khi đã được huấn luyện, có che chắn và người hướng dẫn; luôn đối chiếu tài liệu máy và chạy mô phỏng/SINGLE BLOCK theo quy trình xưởng. PDF giáo trình nguồn chưa có trong workspace, nên các ví dụ O0010/O0011 và câu sát hạch hiện được dựng theo nội dung cụ thể trong yêu cầu, chưa thể đối chiếu nguyên văn với tài liệu."
+          en="Safety before operation: This is training material only. Commands, offsets, travel, speeds, and cycles vary by machine and post configuration. Operate a real machine only after training, with guards and supervision; verify the machine manual and follow shop procedures for simulation and SINGLE BLOCK prove-out. The source textbook PDF is not in this workspace, so the O0010/O0011 examples and assessment questions are original examples based on the stated requirements."
+        />
       </aside>
 
       <LabMemberProgress
@@ -732,7 +744,7 @@ export default function CncOperationLab() {
 
       <nav
         role="tablist"
-        aria-label="Phân khu học tập CNC"
+        aria-label="CNC learning sections"
         className="mt-7 grid grid-cols-2 gap-2 rounded-2xl border border-slate-200 bg-white/80 p-2 dark:border-slate-800 dark:bg-[#0A192F]/80 lg:grid-cols-4"
       >
         {tabs.map((tab) => (
@@ -751,8 +763,12 @@ export default function CncOperationLab() {
             }`}
           >
             <span className="block font-mono text-xs opacity-75">{tab.index}</span>
-            <span className="mt-0.5 block text-sm font-semibold">{tab.label}</span>
-            <span className="mt-0.5 block text-[11px] opacity-75">{tab.detail}</span>
+            <span className="mt-0.5 block text-sm font-semibold">
+              <LocalizedText vi={tab.label} en={tab.labelEn} />
+            </span>
+            <span className="mt-0.5 block text-[11px] opacity-75">
+              <LocalizedText vi={tab.detail} en={tab.detailEn} />
+            </span>
           </button>
         ))}
       </nav>
@@ -769,12 +785,14 @@ export default function CncOperationLab() {
             01 / FANUC GROUP C · LATHE
           </p>
           <h2 className="mt-2 text-2xl font-bold text-slate-900 dark:text-white sm:text-3xl">
-            Lập trình Tiện CNC
+            <LocalizedText vi="Lập trình Tiện CNC" en="CNC Turning Programming" />
           </h2>
         </div>
 
         <article className={cardClass}>
-          <h3 className="text-xl font-bold text-slate-900 dark:text-white">Bảng tra cứu cú pháp</h3>
+          <h3 className="text-xl font-bold text-slate-900 dark:text-white">
+            <LocalizedText vi="Bảng tra cứu cú pháp" en="Command Reference" />
+          </h3>
           <div className="mt-4 grid gap-4 lg:grid-cols-2">
             {latheSyntax.map((item) => (
               <GCodeCommandCard
@@ -793,9 +811,14 @@ export default function CncOperationLab() {
         <LatheSpeedSimulator />
 
         <div>
-          <h3 className="text-xl font-bold text-slate-900 dark:text-white">Giải thích chu trình theo từng dòng</h3>
+          <h3 className="text-xl font-bold text-slate-900 dark:text-white">
+            <LocalizedText vi="Giải thích chu trình theo từng dòng" en="Cycle Walkthrough, Block by Block" />
+          </h3>
           <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-            Dùng mũi tên để mở block và diễn giải. Các dấu ... là thông số cần xác định theo bản vẽ và controller.
+            <LocalizedText
+              vi="Dùng mũi tên để mở block và diễn giải. Các dấu ... là thông số cần xác định theo bản vẽ và controller."
+              en="Expand a cycle to inspect its blocks. Ellipses indicate values that must be determined from the drawing and controller."
+            />
           </p>
         </div>
         <div className="grid gap-4 lg:grid-cols-2">
@@ -838,10 +861,10 @@ export default function CncOperationLab() {
             02 / FANUC 21M · 0-T
           </p>
           <h2 className="mt-2 text-2xl font-bold text-slate-900 dark:text-white sm:text-3xl">
-            Vận hành Máy Tiện CNC
+            <LocalizedText vi="Vận hành Máy Tiện CNC" en="CNC Lathe Operation" />
           </h2>
           <p className="mt-2 max-w-3xl text-sm leading-relaxed text-slate-600 dark:text-slate-400">
-            Chọn từng bước, đọc thao tác và điểm kiểm tra; đánh dấu hoàn thành để lưu tiến độ cá nhân.
+            <LocalizedText vi="Chọn từng bước, đọc thao tác và điểm kiểm tra; đánh dấu hoàn thành để lưu tiến độ cá nhân." en="Select a step to review the procedure and checkpoints; mark it complete to save your progress." />
           </p>
         </div>
         <OperationStepper
@@ -867,12 +890,14 @@ export default function CncOperationLab() {
             03 / MILLING · HOLE CYCLES · SUBPROGRAM
           </p>
           <h2 className="mt-2 text-2xl font-bold text-slate-900 dark:text-white sm:text-3xl">
-            Lập trình Phay CNC
+            <LocalizedText vi="Lập trình Phay CNC" en="CNC Milling Programming" />
           </h2>
         </div>
 
         <article className={cardClass}>
-          <h3 className="text-xl font-bold text-slate-900 dark:text-white">Hệ thống lệnh chuẩn</h3>
+          <h3 className="text-xl font-bold text-slate-900 dark:text-white">
+            <LocalizedText vi="Hệ thống lệnh chuẩn" en="Command Reference" />
+          </h3>
           <div className="mt-4 grid gap-4 lg:grid-cols-2">
             {millingSyntax.map((item) => (
               <GCodeCommandCard
@@ -889,7 +914,9 @@ export default function CncOperationLab() {
         </article>
 
         <article className={cardClass}>
-          <h3 className="text-xl font-bold text-slate-900 dark:text-white">Chu trình gia công lỗ</h3>
+          <h3 className="text-xl font-bold text-slate-900 dark:text-white">
+            <LocalizedText vi="Chu trình gia công lỗ" en="Hole-Making Cycles" />
+          </h3>
           <div className="mt-4 grid gap-4 lg:grid-cols-2">
             {holeCycles.map((cycle) => (
               <GCodeCommandCard
@@ -912,7 +939,7 @@ export default function CncOperationLab() {
                 INTERACTIVE · SUBPROGRAM PARSER
               </p>
               <h3 className="mt-1 text-xl font-bold text-slate-900 dark:text-white">
-                Phân tích O0010 và O0011
+                <LocalizedText vi="Phân tích O0010 và O0011" en="O0010 and O0011 Walkthrough" />
               </h3>
             </div>
             <div className="flex gap-2">
@@ -991,7 +1018,7 @@ export default function CncOperationLab() {
             04 / FANUC 21M · CHECKLIST · EXAM
           </p>
           <h2 className="mt-2 text-2xl font-bold text-slate-900 dark:text-white sm:text-3xl">
-            Vận hành Máy Phay CNC
+            <LocalizedText vi="Vận hành Máy Phay CNC" en="CNC Mill Operation" />
           </h2>
         </div>
         <OperationStepper
@@ -1011,7 +1038,7 @@ export default function CncOperationLab() {
                 PRACTICAL EXAM · 15 CÂU
               </p>
               <h3 className="mt-1 text-xl font-bold text-slate-900 dark:text-white">
-                Bài kiểm tra sát hạch
+                <LocalizedText vi="Bài kiểm tra sát hạch" en="Practical Assessment" />
               </h3>
             </div>
             <span className="rounded-full bg-emerald-100 px-3 py-1 font-mono text-xs text-emerald-800 dark:bg-emerald-400/10 dark:text-emerald-300">

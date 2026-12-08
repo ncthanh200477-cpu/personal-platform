@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import MemberAuthForm from '@/components/MemberAuthForm';
+import LocalizedText from '@/components/LocalizedText';
 
 export const metadata: Metadata = {
   title: 'Đăng nhập học viên | Nguyễn Công Thành',
@@ -15,17 +16,17 @@ export default function MemberLoginPage() {
           MEMBER LEARNING SPACE
         </p>
         <h1 className="mt-2 text-2xl font-bold text-slate-900 dark:text-white">
-          Đăng nhập / Tạo tài khoản
+          <LocalizedText vi="Đăng nhập / Tạo tài khoản" en="Sign in / Create account" />
         </h1>
         <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
-          Lưu điểm số, lịch sử luyện tập và tiếp tục học trong các phòng Lab.
+          <LocalizedText vi="Lưu điểm số, lịch sử luyện tập và tiếp tục học trong các phòng Lab." en="Save scores, track practice history, and continue learning in the labs." />
         </p>
         <div className="mt-6">
           <MemberAuthForm />
         </div>
         <div className="mt-6 border-t border-slate-200 pt-4 text-center dark:border-slate-800">
           <Link href="/" className="text-sm text-slate-500 transition hover:text-sky-700 dark:text-slate-400 dark:hover:text-sky-300">
-            ← Quay lại trang chủ
+            <LocalizedText vi="← Quay lại trang chủ" en="← Back to home" />
           </Link>
         </div>
       </section>

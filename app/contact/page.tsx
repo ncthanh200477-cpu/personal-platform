@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { createClient } from '@supabase/supabase-js';
 import PortraitFrame from '@/components/PortraitFrame';
+import LocalizedText from '@/components/LocalizedText';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,19 +14,25 @@ const CORE_COMPETENCIES = [
   {
     code: '01 // CAD-CAM',
     title: 'Thiết kế Khuôn & Gia công CNC',
+    titleEn: 'Tooling Design & CNC Machining',
     desc: 'Thiết kế kết cấu cơ khí, khuôn mẫu trên Autodesk Inventor; lập trình phay/tiện CNC và mô phỏng đường chạy dao trên Mastercam 2D/3D, CIMCO.',
+    descEn: 'Design mechanical structures and molds in Autodesk Inventor; program CNC milling/turning and simulate toolpaths with Mastercam 2D/3D and CIMCO.',
     tags: ['Autodesk Inventor', 'Mastercam', 'CNC Milling/Turning', 'GD&T'],
   },
   {
     code: '02 // REVERSE ENG',
     title: 'Quét 3D & Thiết kế Ngược',
+    titleEn: '3D Scanning & Reverse Engineering',
     desc: 'Số hóa biên dạng chi tiết vật lý bằng công nghệ quét 3D, xử lý dữ liệu lưới điểm và dựng lại mô hình tham số CAD chính xác phục vụ chế tạo.',
+    descEn: 'Digitize physical parts with 3D scanning, process mesh data, and reconstruct accurate parametric CAD models for manufacturing.',
     tags: ['3D Scanning', 'Surface Reconstruction', 'Metrology'],
   },
   {
     code: '03 // R&D - COMPOSITE',
     title: 'Vật liệu Composite & Ép phun Nhựa',
+    titleEn: 'Composite Materials & Injection Molding',
     desc: 'Nghiên cứu chế tạo vật liệu composite sợi carbon gia cường bằng phương pháp đúc trong khuôn; tối ưu hóa thông số công nghệ bằng Taguchi, RSM, ANOVA & ANN.',
+    descEn: 'Fabricate carbon-fiber-reinforced composites by mold casting and optimize process parameters using Taguchi, RSM, ANOVA, and ANN.',
     tags: ['Carbon/Epoxy Composite', 'Injection Molding', 'Taguchi L25', 'ANN / RSM'],
   },
 ];
@@ -34,22 +41,30 @@ const MILESTONES = [
   {
     period: '2026 — Hiện tại',
     role: 'Kỹ sư Vận hành & Quản lý Sản xuất Ép phun Nhựa',
+    roleEn: 'Injection Molding Operations & Production Engineer',
     detail: 'Điều độ kế hoạch ép phun, kiểm soát thông số máy, tối ưu hóa quy trình sản xuất và quản lý nguồn cung ứng linh kiện kỹ thuật.',
+    detailEn: 'Coordinate molding schedules, monitor machine parameters, optimize production, and support technical component supply management.',
   },
   {
     period: '2025 — 2026',
     role: 'Đề tài Nghiên cứu Vật liệu Composite Sợi Carbon',
+    roleEn: 'Carbon-Fiber Composite Research Project',
     detail: 'Phân tích cơ tính và tối ưu hóa quy trình đúc trong khuôn bằng quy hoạch thực nghiệm Taguchi L25, bề mặt đáp ứng RSM, ANOVA, mạng nơ-ron ANN và phân tích vi cấu trúc.',
+    detailEn: 'Analyze mechanical properties and optimize mold casting using Taguchi L25, response surface methodology, ANOVA, artificial neural networks, and microstructural analysis.',
   },
   {
     period: '2025 — 2026',
     role: 'Trợ giảng Thực hành CAD/CAM/CNC & Thiết kế Ngược',
+    roleEn: 'CAD/CAM/CNC & Reverse Engineering Teaching Assistant',
     detail: 'Hướng dẫn sinh viên ĐH Sư phạm Kỹ thuật TP.HCM thực hành Autodesk Inventor, Mastercam, vận hành máy phay/tiện CNC và công nghệ quét 3D.',
+    detailEn: 'Guide HCMUTE students in Autodesk Inventor, Mastercam, CNC milling/turning, and 3D scanning practice.',
   },
   {
     period: '10 / 2025',
     role: 'Giải Nhì Chung kết Cuộc thi Tự động hóa MTA Automation',
+    roleEn: 'Runner-up · MTA Automation Competition',
     detail: 'Ứng dụng trí tuệ nhân tạo (AI) vào giám sát an toàn lao động và tiêu chuẩn ESG trong ngành cơ khí chính xác.',
+    detailEn: 'Applied AI to occupational safety monitoring and ESG requirements in precision engineering.',
   },
 ];
 
@@ -187,14 +202,14 @@ export default async function HomePage() {
                 Core Engineering Domains
               </p>
               <h2 className="mt-2 text-2xl font-bold text-white sm:text-3xl">
-                Lĩnh vực Chuyên môn &amp; Công nghệ Làm chủ
+                <LocalizedText vi="Lĩnh vực Chuyên môn & Công nghệ Làm chủ" en="Engineering Domains & Technologies" />
               </h2>
             </div>
             <Link
               href="/about"
               className="text-sm font-medium text-sky-400 transition hover:text-sky-300"
             >
-              Xem hồ sơ năng lực đầy đủ →
+              <LocalizedText vi="Xem hồ sơ năng lực đầy đủ →" en="View full professional profile →" />
             </Link>
           </div>
 
@@ -208,8 +223,12 @@ export default async function HomePage() {
                   <span className="font-mono text-xs font-semibold tracking-wider text-sky-400">
                     {item.code}
                   </span>
-                  <h3 className="mt-3 text-lg font-bold text-white">{item.title}</h3>
-                  <p className="mt-3 text-sm leading-6 text-slate-300">{item.desc}</p>
+                  <h3 className="mt-3 text-lg font-bold text-white">
+                    <LocalizedText vi={item.title} en={item.titleEn} />
+                  </h3>
+                  <p className="mt-3 text-sm leading-6 text-slate-300">
+                    <LocalizedText vi={item.desc} en={item.descEn} />
+                  </p>
                 </div>
                 <div className="mt-6 flex flex-wrap gap-2 border-t border-sky-400/10 pt-4">
                   {item.tags.map((tag) => (
@@ -236,14 +255,14 @@ export default async function HomePage() {
                 Featured Research &amp; Case Studies
               </p>
               <h2 className="mt-2 text-2xl font-bold text-white sm:text-3xl">
-                Đồ án &amp; Dự án Kỹ thuật Tiêu biểu
+                <LocalizedText vi="Đồ án & Dự án Kỹ thuật Tiêu biểu" en="Selected Engineering Projects" />
               </h2>
             </div>
             <Link
               href="/projects"
               className="text-sm font-medium text-sky-400 transition hover:text-sky-300"
             >
-              Tất cả dự án &amp; mô hình 3D →
+              <LocalizedText vi="Tất cả dự án & mô hình 3D →" en="All projects & 3D models →" />
             </Link>
           </div>
 
@@ -280,7 +299,7 @@ export default async function HomePage() {
                       {project.summary}
                     </p>
                     <p className="mt-5 font-mono text-xs font-semibold text-sky-400">
-                      Xem phân tích &amp; số liệu thực nghiệm →
+                      <LocalizedText vi="Xem phân tích & số liệu thực nghiệm →" en="View analysis & experimental data →" />
                     </p>
                   </div>
                 </Link>
@@ -288,7 +307,7 @@ export default async function HomePage() {
             </div>
           ) : (
             <div className="mt-10 rounded-2xl border border-sky-400/20 bg-[#061A38]/50 p-8 text-center text-sm text-slate-400">
-              Các dự án kỹ thuật và mô hình 3D đang được cập nhật từ hệ thống quản trị.
+              <LocalizedText vi="Các dự án kỹ thuật và mô hình 3D đang được cập nhật từ hệ thống quản trị." en="Engineering projects and 3D models are being updated from the admin system." />
             </div>
           )}
         </div>
@@ -303,14 +322,14 @@ export default async function HomePage() {
                 Structured Curriculum
               </p>
               <h2 className="mt-2 text-2xl font-bold text-white sm:text-3xl">
-                Hệ thống Khóa học &amp; Giáo trình Tự biên soạn
+                <LocalizedText vi="Hệ thống Khóa học & Giáo trình Tự biên soạn" en="Courses & Self-Authored Curriculum" />
               </h2>
             </div>
             <Link
               href="/courses"
               className="text-sm font-medium text-sky-400 transition hover:text-sky-300"
             >
-              Xem toàn bộ khóa học →
+              <LocalizedText vi="Xem toàn bộ khóa học →" en="View all courses →" />
             </Link>
           </div>
 
@@ -350,7 +369,7 @@ export default async function HomePage() {
               >
                 <div>
                   <span className="inline-block rounded-md bg-sky-500/15 px-2.5 py-1 font-mono text-[11px] font-semibold text-sky-300">
-                    {course.level || 'Chuyên sâu'}
+                    {course.level || <LocalizedText vi="Chuyên sâu" en="Advanced" />}
                   </span>
                   <h3 className="mt-4 text-lg font-bold text-white">{course.title}</h3>
                   <p className="mt-3 text-sm leading-6 text-slate-300">{course.summary}</p>
@@ -360,7 +379,7 @@ export default async function HomePage() {
                     href={course.slug ? `/courses/${course.slug}` : '/courses'}
                     className="font-mono text-xs font-semibold text-sky-400 transition hover:text-sky-300"
                   >
-                    Truy cập đề cương bài giảng →
+                    <LocalizedText vi="Truy cập đề cương bài giảng →" en="Explore course outline →" />
                   </Link>
                 </div>
               </div>
@@ -376,7 +395,7 @@ export default async function HomePage() {
             Experience &amp; Recognition
           </p>
           <h2 className="mt-2 text-2xl font-bold text-white sm:text-3xl">
-            Hành trình Chuyên môn &amp; Thành tích Nổi bật
+            <LocalizedText vi="Hành trình Chuyên môn & Thành tích Nổi bật" en="Career Journey & Selected Achievements" />
           </h2>
 
           <div className="mt-10 grid gap-6 md:grid-cols-2">
@@ -386,8 +405,12 @@ export default async function HomePage() {
                 className="rounded-2xl border border-sky-400/20 bg-[#061A38]/55 p-6"
               >
                 <span className="font-mono text-xs font-semibold text-sky-400">{m.period}</span>
-                <h3 className="mt-2 text-base font-bold text-white">{m.role}</h3>
-                <p className="mt-2 text-sm leading-6 text-slate-300">{m.detail}</p>
+                <h3 className="mt-2 text-base font-bold text-white">
+                  <LocalizedText vi={m.role} en={m.roleEn} />
+                </h3>
+                <p className="mt-2 text-sm leading-6 text-slate-300">
+                  <LocalizedText vi={m.detail} en={m.detailEn} />
+                </p>
               </div>
             ))}
           </div>
@@ -403,10 +426,13 @@ export default async function HomePage() {
                 Open to Engineering Opportunities &amp; Collaboration
               </p>
               <h2 className="mt-2 text-2xl font-bold text-white sm:text-3xl">
-                Sẵn sàng trao đổi về Cơ hội Nghề nghiệp &amp; Dự án Kỹ thuật
+                <LocalizedText vi="Sẵn sàng trao đổi về Cơ hội Nghề nghiệp & Dự án Kỹ thuật" en="Open to Engineering Opportunities & Collaboration" />
               </h2>
               <p className="mt-3 text-sm leading-6 text-slate-300">
-                Quý nhà tuyển dụng, giảng viên và đối tác có thể xem trực tiếp các mô hình 3D, tài liệu kỹ thuật hoặc gửi lời nhắn trao đổi qua kênh liên hệ trực tuyến.
+                <LocalizedText
+                  vi="Quý nhà tuyển dụng, giảng viên và đối tác có thể xem trực tiếp các mô hình 3D, tài liệu kỹ thuật hoặc gửi lời nhắn trao đổi qua kênh liên hệ trực tuyến."
+                  en="Recruiters, faculty, and partners can explore 3D models and technical materials or reach out through the online contact form."
+                />
               </p>
             </div>
             <div className="flex shrink-0 flex-wrap gap-4">
@@ -414,13 +440,13 @@ export default async function HomePage() {
                 href="/contact"
                 className="rounded-lg bg-sky-500 px-6 py-3.5 text-sm font-semibold text-white shadow-lg shadow-sky-500/30 transition hover:bg-sky-400"
               >
-                Gửi lời nhắn Liên hệ
+                <LocalizedText vi="Gửi lời nhắn Liên hệ" en="Send a message" />
               </Link>
               <Link
                 href="/library"
                 className="rounded-lg border border-sky-400/40 bg-[#020813]/60 px-6 py-3.5 text-sm font-semibold text-white transition hover:border-sky-400"
               >
-                Thư viện Tài liệu
+                <LocalizedText vi="Thư viện Tài liệu" en="Technical Library" />
               </Link>
             </div>
           </div>

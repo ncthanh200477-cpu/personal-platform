@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { getProjectsData } from '@/lib/queries/public';
+import LocalizedText from '@/components/LocalizedText';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,17 +12,25 @@ export default async function ProjectsPage() {
       <div className="mx-auto max-w-6xl px-6 py-16">
         <div className="mb-12 border-b border-slate-800 pb-8">
           <p className="font-mono text-xs uppercase tracking-widest text-amber-400">
-            Engineering &amp; Research Portfolio
+            <LocalizedText vi="Hồ sơ Dự án & Nghiên cứu" en="Engineering & Research Portfolio" />
           </p>
-          <h1 className="mt-3 text-4xl font-bold text-white">Dự án Thực tế &amp; Case Studies</h1>
+          <h1 className="mt-3 text-4xl font-bold text-white">
+            <LocalizedText vi="Dự án Thực tế & Case Studies" en="Projects & Case Studies" />
+          </h1>
           <p className="mt-3 max-w-2xl text-slate-300">
-            Hồ sơ phân tích bài toán kỹ thuật, phương pháp luận triển khai, kết quả thực nghiệm và mô hình 3D trực quan.
+            <LocalizedText
+              vi="Hồ sơ phân tích bài toán kỹ thuật, phương pháp luận triển khai, kết quả thực nghiệm và mô hình 3D trực quan."
+              en="Case studies covering engineering problems, methods, experimental results, and interactive 3D models."
+            />
           </p>
         </div>
 
         {projects.length === 0 ? (
           <div className="rounded-xl border border-slate-800 bg-[#112240] p-10 text-center text-slate-400">
-            Chưa có dự án nào được xuất bản. Thêm dự án mới tại mục Dự án &amp; 3D trong trang /admin.
+            <LocalizedText
+              vi="Chưa có dự án nào được xuất bản. Thêm dự án mới tại mục Dự án & 3D trong trang /admin."
+              en="No projects have been published yet. Add projects from the Projects & 3D section in /admin."
+            />
           </div>
         ) : (
           <div className="grid gap-8 md:grid-cols-2">
@@ -43,7 +52,7 @@ export default async function ProjectsPage() {
                     <span className="text-amber-400">{project.domains?.name || 'Project'}</span>
                     {project.model_3d_url && (
                       <span className="rounded bg-emerald-500/10 px-2 py-0.5 text-emerald-400">
-                        Có mô hình 3D
+                        <LocalizedText vi="Có mô hình 3D" en="3D model available" />
                       </span>
                     )}
                   </div>
@@ -52,7 +61,7 @@ export default async function ProjectsPage() {
                   </h2>
                   <p className="mt-3 line-clamp-3 text-sm text-slate-300">{project.summary}</p>
                   <p className="mt-5 font-mono text-xs text-amber-400">
-                    Xem phân tích chi tiết &amp; mô hình →
+                    <LocalizedText vi="Xem phân tích chi tiết & mô hình →" en="View case study & model →" />
                   </p>
                 </div>
               </Link>

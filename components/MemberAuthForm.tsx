@@ -4,6 +4,8 @@ import { useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/utils/supabase/client';
 import { isOfficialAdmin } from '@/lib/auth';
+import LocalizedText from '@/components/LocalizedText';
+import { useSiteLanguage } from '@/lib/site-language';
 
 interface MemberAuthFormProps {
   nextPath?: string;
@@ -31,6 +33,7 @@ export default function MemberAuthForm({
   onAuthenticated,
 }: MemberAuthFormProps) {
   const router = useRouter();
+  const language = useSiteLanguage();
   const [mode, setMode] = useState<'sign-in' | 'sign-up'>('sign-in');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -75,19 +78,25 @@ export default function MemberAuthForm({
           result.error.message.toLowerCase().includes('invalid login credentials');
         setError(
           mode === 'sign-in' && invalidCredentials
-            ? 'Email hoặc mật khẩu không chính xác.'
+            ? language === 'en'
+              ? 'Email or password is incorrect.'
+              : 'Email hoặc mật khẩu không chính xác.'
             : result.error.message
         );
         return;
       }
 
       if (mode === 'sign-up' && !result.data.session) {
-        setMessage('Tài khoản đã được tạo. Hãy kiểm tra email để xác nhận trước khi đăng nhập.');
+        setMessage(language === 'en'
+          ? 'Your account has been created. Check your email to confirm it before signing in.'
+          : 'Tài khoản đã được tạo. Hãy kiểm tra email để xác nhận trước khi đăng nhập.');
         return;
       }
 
       if (!result.data.user) {
-        setError('Supabase không trả về thông tin tài khoản sau khi xác thực.');
+        setError(language === 'en'
+          ? 'Supabase did not return account information after authentication.'
+          : 'Supabase không trả về thông tin tài khoản sau khi xác thực.');
         return;
       }
 
@@ -95,8 +104,12 @@ export default function MemberAuthForm({
     } catch (authError) {
       setError(
         authError instanceof Error
-          ? `Không thể xác thực: ${authError.message}`
-          : 'Không thể xác thực. Vui lòng thử lại.'
+          ? language === 'en'
+            ? `Authentication failed: ${authError.message}`
+            : `Không thể xác thực: ${authError.message}`
+          : language === 'en'
+            ? 'Authentication failed. Please try again.'
+            : 'Không thể xác thực. Vui lòng thử lại.'
       );
     } finally {
       setLoading(false);
@@ -120,7 +133,7 @@ export default function MemberAuthForm({
               : 'text-slate-600 dark:text-slate-400'
           }`}
         >
-          Đăng nhập
+          <LocalizedText vi="Đăng nhập" en="Sign in" />
         </button>
         <button
           type="button"
@@ -136,7 +149,7 @@ export default function MemberAuthForm({
               : 'text-slate-600 dark:text-slate-400'
           }`}
         >
-          Tạo tài khoản
+          <LocalizedText vi="Tạo tài khoản" en="Create account" />
         </button>
       </div>
 
@@ -157,7 +170,7 @@ export default function MemberAuthForm({
         </div>
         <div>
           <label htmlFor="member-password" className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-200">
-            Mật khẩu
+            <LocalizedText vi="Mật khẩu" en="Password" />
           </label>
           <input
             id="member-password"
@@ -177,10 +190,10 @@ export default function MemberAuthForm({
           className="inline-flex min-h-11 w-full items-center justify-center rounded-lg bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-sky-500 disabled:cursor-wait disabled:opacity-60"
         >
           {loading
-            ? 'Đang xử lý...'
+            ? <LocalizedText vi="Đang xử lý..." en="Processing..." />
             : mode === 'sign-in'
-              ? 'Đăng nhập và lưu tiến độ'
-              : 'Đăng ký miễn phí'}
+              ? <LocalizedText vi="Đăng nhập và lưu tiến độ" en="Sign in & save progress" />
+              : <LocalizedText vi="Đăng ký miễn phí" en="Create a free account" />}
         </button>
         {error && (
           <p role="alert" className="rounded-lg border border-rose-300 bg-rose-50 px-3 py-2 text-sm text-rose-800 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-200">

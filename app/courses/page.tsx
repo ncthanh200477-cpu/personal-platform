@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { getCoursesData } from '@/lib/queries/public';
 import PracticeRoomCards from '@/components/PracticeRoomCards';
+import LocalizedText from '@/components/LocalizedText';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,11 +13,16 @@ export default async function CoursesPage() {
       <div className="mx-auto max-w-6xl px-6 py-16">
         <div className="mb-12 border-b border-slate-800 pb-8">
           <p className="font-mono text-xs uppercase tracking-widest text-amber-400">
-            Structured Curriculum
+            <LocalizedText vi="Chương trình đào tạo có cấu trúc" en="Structured Curriculum" />
           </p>
-          <h1 className="mt-3 text-4xl font-bold text-white">Hệ thống Khóa học &amp; Giáo trình</h1>
+          <h1 className="mt-3 text-4xl font-bold text-white">
+            <LocalizedText vi="Hệ thống Khóa học & Giáo trình" en="Courses & Curriculum" />
+          </h1>
           <p className="mt-3 max-w-2xl text-slate-300">
-            Các chương trình đào tạo được cấu trúc từ nguyên lý nền tảng đến thực hành kỹ thuật chuyên sâu.
+            <LocalizedText
+              vi="Các chương trình đào tạo được cấu trúc từ nguyên lý nền tảng đến thực hành kỹ thuật chuyên sâu."
+              en="Structured learning paths that progress from fundamentals to advanced engineering practice."
+            />
           </p>
         </div>
 
@@ -24,9 +30,14 @@ export default async function CoursesPage() {
 
         {courses.length === 0 ? (
           <div className="rounded-xl border border-slate-800 bg-[#112240] p-10 text-center">
-            <p className="text-slate-300">Chưa có khóa học nào được xuất bản.</p>
+            <p className="text-slate-300">
+              <LocalizedText vi="Chưa có khóa học nào được xuất bản." en="No courses have been published yet." />
+            </p>
             <p className="mt-2 text-sm text-slate-400">
-              Hãy truy cập trang Quản trị (/admin) → tab Khóa học để khởi tạo giáo trình đầu tiên.
+              <LocalizedText
+                vi="Hãy truy cập trang Quản trị (/admin) → tab Khóa học để khởi tạo giáo trình đầu tiên."
+                en="Visit Admin (/admin) → Courses to create the first curriculum."
+              />
             </p>
           </div>
         ) : (
@@ -55,7 +66,7 @@ export default async function CoursesPage() {
                 </div>
 
                 <div className="mt-6 border-t border-slate-800 pt-4 text-xs font-mono text-amber-400">
-                  Xem đề cương &amp; bài giảng →
+                  <LocalizedText vi="Xem đề cương & bài giảng →" en="View outline & lessons →" />
                 </div>
               </Link>
             ))}

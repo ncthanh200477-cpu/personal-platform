@@ -5,6 +5,7 @@ import { createClient } from '@supabase/supabase-js';
 import './globals.css';
 import Navbar from '@/components/Navbar';
 import { MemberAuthProvider } from '@/components/MemberAuthProvider';
+import LocalizedText from '@/components/LocalizedText';
 
 const beVietnamPro = Be_Vietnam_Pro({
   subsets: ['latin', 'vietnamese'],
@@ -60,16 +61,16 @@ export default async function RootLayout({
               </p>
               <div className="flex items-center gap-6">
                 <Link href="/about" className="transition hover:text-sky-700 dark:hover:text-sky-400">
-                  Hồ sơ
+                  <LocalizedText vi="Hồ sơ" en="About" />
                 </Link>
                 <Link href="/courses" className="transition hover:text-sky-700 dark:hover:text-sky-400">
-                  Khóa học
+                  <LocalizedText vi="Khóa học" en="Courses" />
                 </Link>
                 <Link href="/projects" className="transition hover:text-sky-700 dark:hover:text-sky-400">
-                  Dự án &amp; 3D
+                  <LocalizedText vi="Dự án & 3D" en="Projects & 3D" />
                 </Link>
                 <Link href="/contact" className="transition hover:text-sky-700 dark:hover:text-sky-400">
-                  Liên hệ
+                  <LocalizedText vi="Liên hệ" en="Contact" />
                 </Link>
               </div>
             </div>

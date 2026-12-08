@@ -1,4 +1,5 @@
 import { getLibraryData } from '@/lib/queries/public';
+import LocalizedText from '@/components/LocalizedText';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,17 +11,25 @@ export default async function LibraryPage() {
       <div className="mx-auto max-w-6xl px-6 py-16">
         <div className="mb-12 border-b border-slate-800 pb-8">
           <p className="font-mono text-xs uppercase tracking-widest text-amber-400">
-            Curated Knowledge Repository
+            <LocalizedText vi="Kho tri thức được tuyển chọn" en="Curated Knowledge Repository" />
           </p>
-          <h1 className="mt-3 text-4xl font-bold text-white">Thư viện Tri thức &amp; Tài liệu</h1>
+          <h1 className="mt-3 text-4xl font-bold text-white">
+            <LocalizedText vi="Thư viện Tri thức & Tài liệu" en="Knowledge Library & Resources" />
+          </h1>
           <p className="mt-3 max-w-2xl text-slate-300">
-            Kho lưu trữ giáo trình, tiêu chuẩn kỹ thuật, bảng tính phân tích và ghi chú nghiên cứu chọn lọc.
+            <LocalizedText
+              vi="Kho lưu trữ giáo trình, tiêu chuẩn kỹ thuật, bảng tính phân tích và ghi chú nghiên cứu chọn lọc."
+              en="A curated repository of course materials, engineering standards, analysis spreadsheets, and research notes."
+            />
           </p>
         </div>
 
         {resources.length === 0 ? (
           <div className="rounded-xl border border-slate-800 bg-[#112240] p-10 text-center text-slate-400">
-            Thư viện đang trống. Bạn có thể tải lên tệp PDF, DOCX, XLSX hoặc ghi chú tại trang /admin.
+            <LocalizedText
+              vi="Thư viện đang trống. Bạn có thể tải lên tệp PDF, DOCX, XLSX hoặc ghi chú tại trang /admin."
+              en="The library is empty. Upload PDF, DOCX, XLSX files, or notes from /admin."
+            />
           </div>
         ) : (
           <div className="grid gap-6 md:grid-cols-2">
@@ -36,7 +45,7 @@ export default async function LibraryPage() {
                       <span className="rounded bg-amber-400/10 px-2.5 py-1 text-amber-400">
                         {res.resource_type}
                       </span>
-                      <span className="text-slate-400">{res.domains?.name || 'Tài liệu chung'}</span>
+                      <span className="text-slate-400">                      {res.domains?.name || <LocalizedText vi="Tài liệu chung" en="General resource" />}</span>
                     </div>
                     <h2 className="mt-4 text-xl font-bold text-white">{res.title}</h2>
                     <p className="mt-2 text-sm text-slate-300">{res.description}</p>
@@ -55,7 +64,7 @@ export default async function LibraryPage() {
                         rel="noopener noreferrer"
                         className="inline-flex items-center text-sm font-semibold text-amber-400 hover:underline"
                       >
-                        Mở / Tải xuống tài liệu ↗
+                        <LocalizedText vi="Mở / Tải xuống tài liệu ↗" en="Open / Download resource ↗" />
                       </a>
                     </div>
                   )}

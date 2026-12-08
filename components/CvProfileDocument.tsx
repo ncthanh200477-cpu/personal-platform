@@ -2,11 +2,15 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
-import { useState } from 'react';
 import type { CvProfileData } from '@/data/cv-profile';
+import {
+  getServerSiteLanguageSnapshot,
+  getSiteLanguageSnapshot,
+  setSiteLanguage,
+  subscribeToSiteLanguage,
+} from '@/lib/site-language';
+import { useSyncExternalStore } from 'react';
 import styles from './cv-document.module.css';
-
-type Language = 'vi' | 'en';
 
 interface CvProfileDocumentProps {
   dataVi: CvProfileData;
@@ -62,7 +66,11 @@ export default function CvProfileDocument({
   dataEn,
   portraitUrl,
 }: CvProfileDocumentProps) {
-  const [language, setLanguage] = useState<Language>('vi');
+  const language = useSyncExternalStore(
+    subscribeToSiteLanguage,
+    getSiteLanguageSnapshot,
+    getServerSiteLanguageSnapshot
+  );
   const text = labels[language];
   const profile = language === 'vi' ? dataVi : dataEn;
 
@@ -76,7 +84,7 @@ export default function CvProfileDocument({
           <div className={styles.languageToggle} role="group" aria-label={text.toolbarLabel}>
             <button
               type="button"
-              onClick={() => setLanguage('vi')}
+              onClick={() => setSiteLanguage('vi')}
               aria-pressed={language === 'vi'}
               className={language === 'vi' ? styles.activeLanguage : ''}
             >
@@ -84,7 +92,7 @@ export default function CvProfileDocument({
             </button>
             <button
               type="button"
-              onClick={() => setLanguage('en')}
+              onClick={() => setSiteLanguage('en')}
               aria-pressed={language === 'en'}
               className={language === 'en' ? styles.activeLanguage : ''}
             >

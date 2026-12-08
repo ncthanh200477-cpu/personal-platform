@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useSiteLanguage } from '@/lib/site-language';
 
 interface SearchResult {
   id: string;
@@ -21,6 +22,7 @@ export default function SearchModal({
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<SearchResult[]>([]);
   const [loading, setLoading] = useState(false);
+  const language = useSiteLanguage();
 
   useEffect(() => {
     if (!isOpen) {
@@ -66,7 +68,9 @@ export default function SearchModal({
             autoFocus
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Tìm kiếm khóa học, dự án, tài liệu kỹ thuật..."
+            placeholder={language === 'en'
+              ? 'Search courses, projects, and technical resources...'
+              : 'Tìm kiếm khóa học, dự án, tài liệu kỹ thuật...'}
             className="w-full bg-transparent text-slate-900 placeholder-slate-400 focus:outline-none dark:text-white"
           />
           <button
@@ -79,14 +83,20 @@ export default function SearchModal({
 
         <div className="max-h-96 overflow-y-auto p-3">
           {loading ? (
-            <p className="py-8 text-center text-sm text-slate-400">Đang tìm kiếm...</p>
+            <p className="py-8 text-center text-sm text-slate-400">
+              {language === 'en' ? 'Searching...' : 'Đang tìm kiếm...'}
+            </p>
           ) : !query.trim() ? (
             <p className="py-8 text-center text-sm text-slate-400">
-              Nhập từ khóa bất kỳ (ví dụ: composite, taguchi, giáo trình...)
+              {language === 'en'
+                ? 'Enter a keyword (for example: composite, Taguchi, curriculum...)'
+                : 'Nhập từ khóa bất kỳ (ví dụ: composite, taguchi, giáo trình...)'}
             </p>
           ) : results.length === 0 ? (
             <p className="py-8 text-center text-sm text-slate-400">
-              Không tìm thấy kết quả phù hợp cho “{query}”.
+              {language === 'en'
+                ? `No matching results found for “${query}”.`
+                : `Không tìm thấy kết quả phù hợp cho “${query}”.`}
             </p>
           ) : (
             <ul className="space-y-2">

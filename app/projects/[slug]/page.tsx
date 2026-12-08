@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getProjectBySlug } from '@/lib/queries/public';
 import ModelViewer3D from '@/components/ModelViewer3D';
+import LocalizedText from '@/components/LocalizedText';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,7 +25,7 @@ export default async function ProjectDetailPage({
           href="/projects"
           className="font-mono text-xs text-amber-400 hover:underline"
         >
-          ← Quay lại danh sách Dự án
+          <LocalizedText vi="← Quay lại danh sách Dự án" en="← Back to projects" />
         </Link>
 
         <header className="mt-6 border-b border-slate-800 pb-8">
@@ -38,7 +39,7 @@ export default async function ProjectDetailPage({
         {project.model_3d_url && (
           <section className="mt-10">
             <h2 className="mb-4 font-mono text-xs uppercase tracking-widest text-amber-400">
-              Mô hình 3D Trực quan
+              <LocalizedText vi="Mô hình 3D Trực quan" en="Interactive 3D model" />
             </h2>
             <ModelViewer3D modelUrl={project.model_3d_url} altText={project.title} />
           </section>
@@ -58,7 +59,7 @@ export default async function ProjectDetailPage({
           {project.problem_statement && (
             <section className="rounded-xl border border-slate-800 bg-[#112240] p-7">
               <h2 className="font-mono text-xs uppercase tracking-wider text-amber-400">
-                01. Bài toán &amp; Bối cảnh Kỹ thuật
+                <LocalizedText vi="01. Bài toán & Bối cảnh Kỹ thuật" en="01. Engineering problem & context" />
               </h2>
               <div className="mt-3 whitespace-pre-line leading-relaxed text-slate-300">
                 {project.problem_statement}
@@ -69,7 +70,7 @@ export default async function ProjectDetailPage({
           {project.methodology && (
             <section className="rounded-xl border border-slate-800 bg-[#112240] p-7">
               <h2 className="font-mono text-xs uppercase tracking-wider text-amber-400">
-                02. Phương pháp luận &amp; Quy trình Triển khai
+                <LocalizedText vi="02. Phương pháp luận & Quy trình Triển khai" en="02. Methodology & implementation" />
               </h2>
               <div className="mt-3 whitespace-pre-line leading-relaxed text-slate-300">
                 {project.methodology}
@@ -80,7 +81,7 @@ export default async function ProjectDetailPage({
           {project.results && (
             <section className="rounded-xl border border-slate-800 bg-[#112240] p-7">
               <h2 className="font-mono text-xs uppercase tracking-wider text-amber-400">
-                03. Kết quả Đạt được &amp; Thực chứng
+                <LocalizedText vi="03. Kết quả Đạt được & Thực chứng" en="03. Results & evidence" />
               </h2>
               <div className="mt-3 whitespace-pre-line leading-relaxed text-slate-300">
                 {project.results}
@@ -91,7 +92,7 @@ export default async function ProjectDetailPage({
           {project.lessons_learned && (
             <section className="rounded-xl border border-slate-800 bg-[#112240] p-7">
               <h2 className="font-mono text-xs uppercase tracking-wider text-amber-400">
-                04. Đánh giá &amp; Bài học Rút ra
+                <LocalizedText vi="04. Đánh giá & Bài học Rút ra" en="04. Evaluation & lessons learned" />
               </h2>
               <div className="mt-3 whitespace-pre-line leading-relaxed text-slate-300">
                 {project.lessons_learned}

@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import LocalizedText from '@/components/LocalizedText';
 
 const practiceRooms = [
   {
@@ -44,10 +45,13 @@ export default function PracticeRoomCards({ className = '' }: PracticeRoomCardsP
           id="practice-rooms-heading"
           className="mt-2 text-2xl font-bold text-slate-900 dark:text-white sm:text-3xl"
         >
-          Khóa học &amp; Lộ trình
+          <LocalizedText vi="Khóa học & Lộ trình" en="Courses & Roadmap" />
         </h2>
         <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-600 dark:text-slate-400">
-          Hai phòng thực hành tương tác giúp bạn học qua bài tập, tình huống và phản hồi trực tiếp.
+          <LocalizedText
+            vi="Hai phòng thực hành tương tác giúp bạn học qua bài tập, tình huống và phản hồi trực tiếp."
+            en="Two interactive practice labs help you learn through exercises, scenarios, and immediate feedback."
+          />
         </p>
       </div>
       <div className="grid gap-4 md:grid-cols-2">
@@ -91,10 +95,17 @@ export default function PracticeRoomCards({ className = '' }: PracticeRoomCardsP
                       : 'group-hover:text-sky-700 dark:group-hover:text-sky-300'
                   }`}
                 >
-                  {room.title}
+                  {room.title === 'CNC & Mastercam Interactive Lab'
+                    ? room.title
+                    : <LocalizedText vi={room.title} en={room.title} />}
                 </span>
                 <span className="mt-2 block text-sm leading-relaxed text-slate-600 dark:text-slate-300">
-                  {room.description}
+                  <LocalizedText
+                    vi={room.description}
+                    en={isEnglish
+                      ? 'Practice travel conversations with shadowing, dictation, recording, and response games.'
+                      : 'Explore G-code, CAM strategies, and CNC exercises through interactive scenarios.'}
+                  />
                 </span>
                 <span
                   className={`mt-4 inline-block text-sm font-semibold ${
@@ -103,7 +114,7 @@ export default function PracticeRoomCards({ className = '' }: PracticeRoomCardsP
                       : 'text-sky-700 dark:text-sky-300'
                   }`}
                 >
-                  Vào phòng thực hành <span aria-hidden="true">→</span>
+                  <LocalizedText vi="Vào phòng thực hành" en="Enter practice lab" /> <span aria-hidden="true">→</span>
                 </span>
               </span>
             </Link>
