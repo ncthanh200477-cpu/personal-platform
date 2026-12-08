@@ -67,7 +67,7 @@ export default async function RootLayout({
                   <LocalizedText vi="Khóa học" en="Courses" />
                 </Link>
                 <Link href="/projects" className="transition hover:text-sky-700 dark:hover:text-sky-400">
-                  <LocalizedText vi="Dự án & 3D" en="Projects & 3D" />
+                  <LocalizedText vi="Đồ án & Dự án" en="Projects & Thesis" />
                 </Link>
                 <Link href="/contact" className="transition hover:text-sky-700 dark:hover:text-sky-400">
                   <LocalizedText vi="Liên hệ" en="Contact" />

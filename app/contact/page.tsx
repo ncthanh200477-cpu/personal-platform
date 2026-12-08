@@ -246,16 +246,16 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* TẦNG 3: DỰ ÁN & NGHIÊN CỨU THỰC CHỨNG */}
+      {/* TẦNG 3: ĐỒ ÁN & DỰ ÁN */}
       <section className="border-t border-sky-400/15 py-20">
         <div className="mx-auto max-w-6xl px-6">
           <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
             <div>
               <p className="font-mono text-xs uppercase tracking-[0.22em] text-sky-400">
-                Featured Research &amp; Case Studies
+                <LocalizedText vi="ĐỒ ÁN & DỰ ÁN" en="PROJECTS & THESIS" />
               </p>
               <h2 className="mt-2 text-2xl font-bold text-white sm:text-3xl">
-                <LocalizedText vi="Đồ án & Dự án Kỹ thuật Tiêu biểu" en="Selected Engineering Projects" />
+                <LocalizedText vi="Đồ án & Dự án" en="Projects & Thesis" />
               </h2>
             </div>
             <Link

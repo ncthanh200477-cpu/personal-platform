@@ -19,9 +19,20 @@ const milestones = [
 ];
 
 export default async function HomePage() {
-  const profileRes = await supabase.from('profiles').select('*').limit(1).single();
+  const [profileRes, projectsRes] = await Promise.all([
+    supabase.from('profiles').select('*').limit(1).single(),
+    supabase
+      .from('projects')
+      .select('id, title, slug, summary')
+      .eq('is_published', true)
+      .neq('slug', 'nghien-cuu-vat-lieu-composit-0545')
+      .neq('slug', 'composite-thesis')
+      .order('created_at', { ascending: false })
+      .limit(2),
+  ]);
 
   const profile = profileRes.data;
+  const projects = projectsRes.data ?? [];
 
   return (
     <main className="min-h-screen text-slate-100">
@@ -121,39 +132,69 @@ export default async function HomePage() {
       </section>
       <div className="mx-auto max-w-6xl px-4 pb-14 sm:px-6 sm:pb-20">
         <PracticeRoomCards />
-        <section className="mt-12 overflow-hidden rounded-3xl border border-sky-400/20 bg-gradient-to-br from-[#061A38] via-[#092752] to-[#041326] shadow-xl shadow-sky-950/20">
-          <div className="grid items-center gap-8 p-6 sm:p-9 lg:grid-cols-[1fr_auto] lg:p-10">
+        <section className="mt-12" aria-labelledby="featured-projects-heading">
+          <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
             <div>
-              <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-sky-300">
-                <LocalizedText vi="Dự án & R&D nổi bật" en="Featured project & R&D" />
+              <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-sky-400">
+                <LocalizedText vi="Hồ sơ kỹ thuật" en="Engineering portfolio" />
               </p>
-              <h2 className="mt-3 max-w-3xl text-2xl font-bold leading-tight text-white sm:text-3xl">
-                <LocalizedText
-                  vi="Composite Carbon/Epoxy · Đồ án tốt nghiệp"
-                  en="Carbon/Epoxy Composite · Graduation Thesis"
-                />
+              <h2 id="featured-projects-heading" className="mt-2 text-2xl font-bold text-white sm:text-3xl">
+                <LocalizedText vi="Đồ án & Dự án" en="Projects & Thesis" />
               </h2>
-              <p className="mt-3 max-w-3xl text-sm leading-6 text-slate-300 sm:text-base">
-                <LocalizedText
-                  vi="Từ thiết kế khuôn và chế tạo mẫu đến thử nghiệm cơ tính, SEM và tối ưu hóa quy trình bằng Taguchi, RSM, ANN."
-                  en="From mold design and specimen fabrication to mechanical testing, SEM, and process optimization with Taguchi, RSM, and ANN."
-                />
-              </p>
-              <div className="mt-5 flex flex-wrap gap-2">
-                {['3K Carbon Fiber', 'Epoxy RB-02', 'ISO 178', 'Taguchi · RSM · ANN'].map((tag) => (
-                  <span key={tag} className="rounded-full border border-sky-300/20 bg-sky-300/10 px-3 py-1 font-mono text-[10px] text-sky-200">
-                    {tag}
-                  </span>
-                ))}
-              </div>
             </div>
+            <Link href="/projects" className="text-sm font-semibold text-sky-300 transition hover:text-sky-200">
+              <LocalizedText vi="Xem tất cả →" en="View all →" />
+            </Link>
+          </div>
+
+          <div className="grid gap-4 md:grid-cols-2">
             <Link
               href="/projects/composite-thesis"
-              className="inline-flex min-h-12 items-center justify-center gap-3 rounded-xl bg-sky-400 px-5 py-3 text-sm font-bold text-slate-950 transition hover:bg-sky-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-200"
+              className="group flex min-h-64 flex-col justify-between rounded-2xl border border-sky-400/30 bg-gradient-to-br from-[#061A38] via-[#092752] to-[#041326] p-6 shadow-lg shadow-sky-950/20 transition hover:-translate-y-0.5 hover:border-sky-300/70 sm:p-7"
             >
-              <LocalizedText vi="Xem Case Study" en="Explore the case study" />
-              <span aria-hidden="true">→</span>
+              <div>
+                <span className="inline-flex rounded-full border border-sky-300/25 bg-sky-300/10 px-3 py-1 font-mono text-[10px] uppercase tracking-wider text-sky-200">
+                  <LocalizedText vi="Đồ án tốt nghiệp" en="Graduation thesis" />
+                </span>
+                <h3 className="mt-4 text-xl font-bold leading-snug text-white transition group-hover:text-sky-200 sm:text-2xl">
+                  <LocalizedText
+                    vi="Composite Carbon/Epoxy · Đồ án tốt nghiệp"
+                    en="Carbon/Epoxy Composite · Graduation Thesis"
+                  />
+                </h3>
+                <p className="mt-3 text-sm leading-6 text-slate-300">
+                  <LocalizedText
+                    vi="Từ thiết kế khuôn và chế tạo mẫu đến thử nghiệm cơ tính, SEM và tối ưu hóa quy trình bằng Taguchi, RSM, ANN."
+                    en="From mold design and specimen fabrication to mechanical testing, SEM, and process optimization with Taguchi, RSM, and ANN."
+                  />
+                </p>
+              </div>
+              <span className="mt-6 inline-flex items-center gap-2 text-sm font-bold text-sky-300">
+                <LocalizedText vi="Xem Case Study" en="Explore the case study" />
+                <span aria-hidden="true" className="transition group-hover:translate-x-1">→</span>
+              </span>
             </Link>
+
+            {projects.map((project) => (
+              <Link
+                key={project.id}
+                href={`/projects/${project.slug}`}
+                className="group flex min-h-64 flex-col justify-between rounded-2xl border border-sky-400/20 bg-[#061A38]/65 p-6 transition hover:-translate-y-0.5 hover:border-sky-400/60 sm:p-7"
+              >
+                <div>
+                  <span className="font-mono text-[10px] uppercase tracking-wider text-sky-300">
+                    <LocalizedText vi="Dự án kỹ thuật" en="Engineering project" />
+                  </span>
+                  <h3 className="mt-4 text-xl font-bold leading-snug text-white transition group-hover:text-sky-300">
+                    {project.title}
+                  </h3>
+                  <p className="mt-3 line-clamp-3 text-sm leading-6 text-slate-300">{project.summary}</p>
+                </div>
+                <span className="mt-6 text-sm font-semibold text-sky-300">
+                  <LocalizedText vi="Xem chi tiết →" en="View details →" />
+                </span>
+              </Link>
+            ))}
           </div>
         </section>
       </div>

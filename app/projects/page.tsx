@@ -15,7 +15,7 @@ export default async function ProjectsPage() {
             <LocalizedText vi="Hồ sơ Dự án & Nghiên cứu" en="Engineering & Research Portfolio" />
           </p>
           <h1 className="mt-3 text-4xl font-bold text-white">
-            <LocalizedText vi="Dự án Thực tế & Case Studies" en="Projects & Case Studies" />
+            <LocalizedText vi="Đồ án & Dự án" en="Projects & Thesis" />
           </h1>
           <p className="mt-3 max-w-2xl text-slate-300">
             <LocalizedText

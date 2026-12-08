@@ -22,7 +22,7 @@ const THEME_STORAGE_KEY = 'personal-platform-theme';
 const THEME_CHANGE_EVENT = 'personal-platform-theme-change';
 
 const NAV_ITEMS = [
-  { label: { vi: 'Dự án & R&D', en: 'Projects & R&D' }, href: '/projects' },
+  { label: { vi: 'Đồ án & Dự án', en: 'Projects & Thesis' }, href: '/projects' },
   { label: { vi: 'Khóa học & Lộ trình', en: 'Courses & Roadmap' }, href: '/courses' },
   { label: { vi: 'Tài nguyên Kỹ thuật', en: 'Technical Resources' }, href: '/library' },
   { label: { vi: 'Hồ sơ & Kinh nghiệm', en: 'Profile & Experience' }, href: '/cv' },
